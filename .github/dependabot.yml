@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      development-tools:
+        patterns: ["oxlint", "prettier"]
+    ignore:
+      # The Expo SDK pins these. Upgrade them together with `npx expo install --fix`.
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "jest*"
+      - dependency-name: "@types/jest"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native/*"
+      - dependency-name: "@types/react"
+      - dependency-name: "typescript"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

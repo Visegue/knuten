@@ -1,0 +1,4 @@
+.expo/
+coverage/
+dist/
+pnpm-lock.yaml

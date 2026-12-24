@@ -1,0 +1,9 @@
+# Expo's Metro setup expects a flat node_modules layout.
+nodeLinker: hoisted
+
+allowBuilds:
+  "@parcel/watcher": false
+
+# expo-router's tooling otherwise resolves a newer release than React Native.
+overrides:
+  "@react-native/metro-config": 0.88.2

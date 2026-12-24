@@ -29,15 +29,19 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
+*.cer
+*.certSigningRequest
 
 # local env files
-.env*.local
+.env*
+!.env.example
 
 # typescript
 *.tsbuildinfo
 
-example
-
 # generated native folders
 /ios
 /android
+
+# tests
+coverage/

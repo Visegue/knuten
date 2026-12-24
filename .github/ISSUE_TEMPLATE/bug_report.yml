@@ -1,0 +1,24 @@
+name: Felrapport
+description: Rapportera ett fel
+title: "fix: "
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vad hände?
+      description: Beskriv felet utan namn, kalenderadresser eller andra uppgifter om familjen.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Förväntat beteende
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Så återskapas felet
+    validations:
+      required: true
