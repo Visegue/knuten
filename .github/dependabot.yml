@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Give compromised releases time to be discovered. Security updates are exempt.
+    cooldown:
+      default-days: 7
     groups:
       development-tools:
         patterns: ["oxlint", "prettier"]
@@ -24,3 +27,5 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7

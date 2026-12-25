@@ -24,6 +24,6 @@ There is no Knuten server. External services own the data and each device fetche
 
 ## Definition of done
 
-- `pnpm check` passes. It runs formatting, lint, type checking, tests and the web build in parallel.
+- `pnpm check` passes. It checks for private calendar links and runs formatting, lint, type checking, tests and the web build in parallel.
 - `npx expo-doctor` passes after dependency or `app.json` changes.
 - UI changes are checked in landscape tablet and phone sizes.
