@@ -15,9 +15,9 @@ pnpm web
 
 Så här öppnar du appen på en iPad eller iPhone:
 
-1. Installera [Expo Go](https://expo.dev/go) från App Store.
-2. Kör `pnpm start` och skanna QR-koden med kameran.
-3. Från WSL når enheten normalt inte utvecklingsservern direkt. Kör då `pnpm start --tunnel`. Expo kan be dig installera `@expo/ngrok` första gången.
+1. Skapa ett gratis [Expo-konto](https://expo.dev/signup) och installera [Expo Go](https://expo.dev/go) från App Store.
+2. Logga in med samma konto i Expo Go och på datorn med `npx expo login`. Expo Go på iOS kräver båda.
+3. Kör `pnpm start` och skanna QR-koden med kameran. Från WSL når enheten normalt inte utvecklingsservern direkt. Kör då `pnpm start --tunnel`.
 
 Projektet använder Expo SDK 58. Expo Go i App Store stöder bara den senaste SDK-versionen, så projektet behöver uppgraderas när Expo Go gör det.
 
