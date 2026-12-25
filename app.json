@@ -31,7 +31,8 @@
           "image": "./assets/icon-foreground.png",
           "imageWidth": 160
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

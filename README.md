@@ -2,7 +2,7 @@
 
 En hempanel för familjen. Knuten visar hela familjens dag på en väggfast iPad och ger varje person en egen vy, även i telefonen.
 
-Projektet är i ett tidigt skede och använder påhittad exempeldata. Google Kalender är nästa steg. Matsedel, Spotify och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
+Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Matsedel, Spotify och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
 
 ## Kom igång
 
@@ -21,6 +21,18 @@ Så här öppnar du appen på en iPad eller iPhone:
 
 Projektet använder Expo SDK 58. Expo Go i App Store stöder bara den senaste SDK-versionen, så projektet behöver uppgraderas när Expo Go gör det.
 
+## Lägg till en Google-kalender
+
+1. Öppna [Google Kalender](https://calendar.google.com) på en dator och gå till kalenderns inställningar.
+2. Under **Integrera kalender** kopierar du **Hemlig adress i iCal-format**. Jobb- och skolkonton kan sakna den.
+3. Öppna Inställningar i Knuten, lägg till en person och klistra in adressen under **Lägg till kalender**.
+
+Knuten kan bara läsa kalendern. Den hämtas var femte minut och när appen öppnas, men ändringar i Google kan ändå synas med fördröjning. Utan nätverk visas de senast hämtade händelserna.
+
+Den som har adressen kan läsa hela kalendern. Om den sprids återställer du den i Google Kalender.
+
+Webbversionen är till för utveckling. Den sparar inget när sidan stängs, och webbläsaren blockerar normalt hämtning från Google.
+
 ## Kommandon
 
 | Kommando      | Gör                                                |
@@ -35,7 +47,9 @@ Projektet använder Expo SDK 58. Expo Go i App Store stöder bara den senaste SD
 
 Knuten har ingen egen server. Externa kalendrar äger sin data och varje enhet hämtar den själv.
 
-Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen och sparas i enhetens nyckelring med `expo-secure-store`.
+Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen.
+
+Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. De senast hämtade kalendrarna sparas som filer i appens egen mapp och kan ingå i enhetens säkerhetskopia. Allt om en kalender raderas från Knuten när du tar bort den.
 
 ## Licens
 

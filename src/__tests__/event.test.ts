@@ -1,4 +1,4 @@
-import { SampleCalendarSource } from "@/calendar/sample-calendar-source";
+import { sampleCalendarSource } from "@/calendar/sample-calendar-source";
 import { addDays, dayRange, toDayKey } from "@/domain/day";
 import {
   eventsForMember,
@@ -128,10 +128,7 @@ it("describes who takes part", () => {
 
 it("sample source includes last night's shift but no earlier events", async () => {
   const saturday = "2026-01-10";
-  const events = await new SampleCalendarSource().loadEvents(
-    saturday,
-    saturday,
-  );
+  const { events } = await sampleCalendarSource.refresh(saturday, saturday);
   expect(events.map((event) => event.title)).toEqual([
     "Nattskift",
     "Kalas hos Alva",

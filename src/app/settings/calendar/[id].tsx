@@ -1,0 +1,185 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+
+import {
+  CalendarLinkError,
+  fetchCalendar,
+  normalizeCalendarLink,
+  type CalendarLinkProblem,
+} from "@/calendar/calendar-link";
+import { saveFetchedCalendar } from "@/calendar/ical-calendar-source";
+import { readCalendarName } from "@/calendar/parse-ical";
+import {
+  Choice,
+  ChoiceList,
+  Field,
+  FormError,
+  RemoveButton,
+  SubmitButton,
+  TextField,
+} from "@/components/form";
+import { SettingsPage } from "@/components/settings-page";
+import {
+  createId,
+  withCalendar,
+  withoutCalendar,
+  type CalendarSettings,
+} from "@/settings/settings";
+import { useSettings } from "@/settings/settings-provider";
+
+const problemTexts: Record<CalendarLinkProblem, string> = {
+  "not-a-link":
+    "Det här är ingen giltig länk. Kopiera hela adressen, som börjar med https://.",
+  "not-secure":
+    "Länken är inte krypterad. Använd en adress som börjar med https://.",
+  unreachable:
+    "Kalendern gick inte att nå. Kontrollera internetanslutningen och försök igen.",
+  denied:
+    "Kalendern nekade åtkomst. Adressen kan ha återställts. Kopiera den på nytt.",
+  "not-a-calendar":
+    "Länken leder inte till en kalender. Kopiera den hemliga adressen i iCal-format.",
+};
+
+const LINK_HINT =
+  "I Google Kalender på en dator: öppna kalenderns inställningar, gå till Integrera kalender och kopiera Hemlig adress i iCal-format. Den som har adressen kan läsa kalendern, så den sparas bara på den här enheten.";
+
+export default function CalendarSettingsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { settings, save } = useSettings();
+  const calendar = settings.calendars.find((candidate) => candidate.id === id);
+
+  const [name, setName] = useState(calendar?.name ?? "");
+  const [link, setLink] = useState("");
+  const [assignedTo, setAssignedTo] = useState<CalendarSettings["assignedTo"]>(
+    calendar?.assignedTo ?? [],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const toggleMember = (memberId: string) =>
+    setAssignedTo((current) => {
+      if (current === "everyone") return [memberId];
+      return current.includes(memberId)
+        ? current.filter((other) => other !== memberId)
+        : [...current, memberId];
+    });
+
+  const submit = async () => {
+    setError(null);
+    if (assignedTo !== "everyone" && assignedTo.length === 0) {
+      setError("Välj vem kalendern hör till.");
+      return;
+    }
+    setIsBusy(true);
+    try {
+      const calendarId = calendar?.id ?? createId();
+      let savedLink = calendar?.link;
+      let suggestedName: string | undefined;
+      if (!savedLink || link.trim()) {
+        savedLink = normalizeCalendarLink(link);
+        const ical = await fetchCalendar(savedLink);
+        suggestedName = readCalendarName(ical);
+        await saveFetchedCalendar(calendarId, ical);
+      }
+      await save(
+        withCalendar(settings, {
+          id: calendarId,
+          name: name.trim() || suggestedName || "Kalender",
+          link: savedLink,
+          assignedTo,
+        }),
+      );
+      router.dismissTo("/settings");
+    } catch (caught) {
+      setError(
+        caught instanceof CalendarLinkError
+          ? problemTexts[caught.problem]
+          : "Kalendern kunde inte sparas på enheten. Försök igen.",
+      );
+      setIsBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!calendar) return;
+    try {
+      await save(withoutCalendar(settings, calendar.id));
+      router.dismissTo("/settings");
+    } catch {
+      setError("Kalendern kunde inte tas bort. Försök igen.");
+    }
+  };
+
+  return (
+    <SettingsPage
+      title={calendar ? calendar.name : "Ny kalender"}
+      back={{ label: "Inställningar", href: "/settings" }}
+    >
+      <TextField
+        label={calendar ? "Byt hemlig adress" : "Hemlig adress"}
+        hint={
+          calendar
+            ? "En adress är sparad och visas inte. Lämna fältet tomt för att behålla den."
+            : LINK_HINT
+        }
+        value={link}
+        onChangeText={setLink}
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete="off"
+        autoCorrect={false}
+        keyboardType="url"
+        textContentType="none"
+        placeholder="Klistra in adressen"
+      />
+      <Field label="Hör till">
+        <ChoiceList>
+          <Choice
+            role="checkbox"
+            label="Hela familjen"
+            isSelected={assignedTo === "everyone"}
+            onPress={() =>
+              setAssignedTo((current) =>
+                current === "everyone" ? [] : "everyone",
+              )
+            }
+          />
+          {settings.members.map((member) => (
+            <Choice
+              key={member.id}
+              role="checkbox"
+              label={member.name}
+              color={member.color}
+              isSelected={
+                assignedTo !== "everyone" && assignedTo.includes(member.id)
+              }
+              onPress={() => toggleMember(member.id)}
+            />
+          ))}
+        </ChoiceList>
+      </Field>
+      <TextField
+        label="Namn på kalendern"
+        hint="Kan lämnas tomt. Då används kalenderns eget namn."
+        value={name}
+        onChangeText={setName}
+        autoComplete="off"
+        maxLength={40}
+      />
+      <FormError text={error} />
+      <SubmitButton
+        label={isBusy ? "Kontrollerar…" : "Spara"}
+        isBusy={isBusy}
+        onPress={() => void submit()}
+      />
+      {calendar && (
+        <RemoveButton
+          label="Ta bort kalender"
+          confirmation={`Ta bort ${calendar.name} från Knuten? Adressen och de sparade händelserna raderas från enheten. Inget ändras i Google.`}
+          onConfirm={() => void remove()}
+        />
+      )}
+    </SettingsPage>
+  );
+}

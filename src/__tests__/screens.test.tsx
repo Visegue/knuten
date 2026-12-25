@@ -3,7 +3,10 @@ import { Slot } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 
 import { CalendarProvider } from "@/calendar/calendar-provider";
-import type { CalendarSource } from "@/calendar/calendar-source";
+import type {
+  CalendarSnapshot,
+  CalendarSource,
+} from "@/calendar/calendar-source";
 import { sampleFamily } from "@/calendar/sample-calendar-source";
 import type { CalendarEvent } from "@/domain/event";
 import FamilyScreen from "../app/index";
@@ -27,6 +30,11 @@ const events: CalendarEvent[] = [
     end: new Date(2026, 0, 8, 20, 30),
   },
 ];
+
+const working: CalendarSource = {
+  loadSaved: async () => null,
+  refresh: async () => ({ events, failures: [] }),
+};
 
 async function renderApp(source: CalendarSource) {
   await renderRouter(
@@ -52,7 +60,7 @@ afterEach(() => {
 });
 
 it("shows everyone's events and marks the ongoing one", async () => {
-  await renderApp({ loadEvents: async () => events });
+  await renderApp(working);
 
   expect(screen.getByText("17:00")).toBeTruthy();
   expect(
@@ -62,7 +70,7 @@ it("shows everyone's events and marks the ongoing one", async () => {
 });
 
 it("opens one person's view with only their events", async () => {
-  await renderApp({ loadEvents: async () => events });
+  await renderApp(working);
 
   await fireEvent.press(screen.getByLabelText("Visa Sixten"));
 
@@ -71,16 +79,26 @@ it("opens one person's view with only their events", async () => {
   expect(screen.queryByText("Körövning")).toBeNull();
 });
 
-it("offers a retry when loading fails", async () => {
-  const loadEvents = jest
-    .fn<Promise<CalendarEvent[]>, []>()
-    .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValue(events);
-  await renderApp({ loadEvents });
+it("shows saved events and offers a retry when an update fails", async () => {
+  const refresh = jest
+    .fn<Promise<CalendarSnapshot>, []>()
+    .mockResolvedValueOnce({
+      events,
+      failures: [
+        { calendarName: "Jobb", showingFrom: new Date(2026, 0, 7, 21, 5) },
+      ],
+    })
+    .mockResolvedValue({ events, failures: [] });
+  await renderApp({ loadSaved: async () => null, refresh });
 
+  expect(screen.getByText("Simskola")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Jobb kunde inte uppdateras. Visar händelser hämtade 7 januari 21:05.",
+    ),
+  ).toBeTruthy();
   await fireEvent.press(screen.getByText("Försök igen"));
   await act(async () => {});
 
-  expect(screen.getByText("Simskola")).toBeTruthy();
   expect(screen.queryByText("Försök igen")).toBeNull();
 });

@@ -6,12 +6,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 
 import { useNow } from "@/components/use-now";
 import { addDays, toDayKey, type DayKey } from "@/domain/day";
 import type { CalendarEvent } from "@/domain/event";
 import type { FamilyMember } from "@/domain/family";
-import type { CalendarSource } from "./calendar-source";
+import type {
+  CalendarFailure,
+  CalendarSnapshot,
+  CalendarSource,
+} from "./calendar-source";
 
 export const UPCOMING_DAYS = 6;
 const REFRESH_INTERVAL = 5 * 60_000;
@@ -21,7 +26,9 @@ type CalendarState = {
   today: DayKey;
   family: readonly FamilyMember[];
   events: readonly CalendarEvent[];
-  status: "loading" | "ready" | "error";
+  failures: readonly CalendarFailure[];
+  isSample: boolean;
+  isLoading: boolean;
   reload: () => void;
 };
 
@@ -30,52 +37,66 @@ const CalendarContext = createContext<CalendarState | null>(null);
 type Props = {
   source: CalendarSource;
   family: readonly FamilyMember[];
+  isSample?: boolean;
   children: ReactNode;
 };
 
-export function CalendarProvider({ source, family, children }: Props) {
+export function CalendarProvider({
+  source,
+  family,
+  isSample = false,
+  children,
+}: Props) {
   const now = useNow();
   const today = toDayKey(now);
-  const [events, setEvents] = useState<readonly CalendarEvent[]>([]);
-  const [status, setStatus] = useState<CalendarState["status"]>("loading");
+  // Remembers the source, so events never outlive the settings they came from.
+  const [loaded, setLoaded] = useState<{
+    source: CalendarSource;
+    snapshot: CalendarSnapshot;
+  } | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     let isCurrent = true;
-    const load = async () => {
-      try {
-        const loaded = await source.loadEvents(
-          today,
-          addDays(today, UPCOMING_DAYS),
-        );
-        if (!isCurrent) return;
-        setEvents(loaded);
-        setStatus("ready");
-      } catch {
-        // Events from the last successful load stay on screen.
-        if (isCurrent) setStatus("error");
-      }
+    const lastDay = addDays(today, UPCOMING_DAYS);
+    const refresh = async () => {
+      const snapshot = await source.refresh(today, lastDay);
+      if (isCurrent) setLoaded({ source, snapshot });
     };
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_INTERVAL);
+    const start = async () => {
+      const saved = await source.loadSaved(today, lastDay);
+      if (!isCurrent) return;
+      if (saved) setLoaded({ source, snapshot: saved });
+      await refresh();
+    };
+    void start();
+    const timer = setInterval(() => void refresh(), REFRESH_INTERVAL);
+    // Timers stand still while a phone has the app in the background.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refresh();
+    });
     return () => {
       isCurrent = false;
       clearInterval(timer);
+      subscription.remove();
     };
     // reloadCount is only a trigger: changing it loads the events again.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [source, today, reloadCount]);
 
+  const snapshot = loaded?.source === source ? loaded.snapshot : null;
   const value = useMemo(
     () => ({
       now,
       today,
       family,
-      events,
-      status,
+      events: snapshot?.events ?? [],
+      failures: snapshot?.failures ?? [],
+      isSample,
+      isLoading: snapshot === null,
       reload: () => setReloadCount((count) => count + 1),
     }),
-    [now, today, family, events, status],
+    [now, today, family, snapshot, isSample],
   );
 
   return <CalendarContext value={value}>{children}</CalendarContext>;

@@ -8,20 +8,15 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, Text } from "react-native";
 
-import { CalendarProvider } from "@/calendar/calendar-provider";
-import {
-  SampleCalendarSource,
-  sampleFamily,
-} from "@/calendar/sample-calendar-source";
+import { FamilyCalendar } from "@/calendar/family-calendar";
 import { KeepScreenAwake } from "@/components/keep-screen-awake";
-import { colors } from "@/theme/theme";
+import { SettingsProvider } from "@/settings/settings-provider";
+import { colors, fonts, spacing } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 
 void SplashScreen.preventAutoHideAsync();
-
-const calendarSource = new SampleCalendarSource();
 
 export default function RootLayout() {
   const { isTablet } = useLayout();
@@ -39,15 +34,35 @@ export default function RootLayout() {
   if (!isReady) return null;
 
   return (
-    <CalendarProvider source={calendarSource} family={sampleFamily}>
-      {isTablet && Platform.OS !== "web" && <KeepScreenAwake />}
-      <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      />
-    </CalendarProvider>
+    <SettingsProvider
+      onLoadError={
+        <Text style={styles.error}>
+          Inställningarna gick inte att läsa. Lås upp enheten och starta om
+          appen.
+        </Text>
+      }
+    >
+      <FamilyCalendar>
+        {isTablet && Platform.OS !== "web" && <KeepScreenAwake />}
+        <StatusBar style="dark" />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+          }}
+        />
+      </FamilyCalendar>
+    </SettingsProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  error: {
+    color: colors.ink,
+    fontFamily: fonts.medium,
+    fontSize: 20,
+    margin: "auto",
+    maxWidth: 480,
+    padding: spacing.lg,
+  },
+});
