@@ -1,6 +1,9 @@
 import type { DayKey } from "@/domain/day";
-import type { CalendarEvent } from "@/domain/event";
-import { readCalendar, writeCalendar } from "@/settings/device-storage";
+import {
+  touchesRange,
+  type CalendarEvent,
+  type UnassignedEvent,
+} from "@/domain/event";
 import type { CalendarSettings, Settings } from "@/settings/settings";
 import { fetchCalendar } from "./calendar-link";
 import type {
@@ -8,27 +11,7 @@ import type {
   CalendarSnapshot,
   CalendarSource,
 } from "./calendar-source";
-import { parseIcal } from "./parse-ical";
-
-type SavedCalendar = { fetchedAt: string; ical: string };
-
-async function readSaved(id: string): Promise<SavedCalendar | null> {
-  try {
-    const value = await readCalendar(id);
-    return value ? (JSON.parse(value) as SavedCalendar) : null;
-  } catch {
-    // A damaged copy is replaced by the next successful fetch.
-    return null;
-  }
-}
-
-export async function saveFetchedCalendar(
-  id: string,
-  ical: string,
-): Promise<void> {
-  const saved: SavedCalendar = { fetchedAt: new Date().toISOString(), ical };
-  await writeCalendar(id, JSON.stringify(saved));
-}
+import { readSavedCalendar, saveCalendar } from "./saved-calendar";
 
 /** Combines calendars, joining an event that several people share into one. */
 function mergeEvents(calendars: readonly CalendarEvent[][]): CalendarEvent[] {
@@ -60,13 +43,8 @@ export class IcalCalendarSource implements CalendarSource {
   ): Promise<CalendarSnapshot | null> {
     const calendars = await Promise.all(
       this.settings.calendars.map(async (calendar) => {
-        const saved = await readSaved(calendar.id);
-        if (!saved) return null;
-        try {
-          return this.parse(calendar, saved.ical, firstDay, lastDay);
-        } catch {
-          return null;
-        }
+        const saved = await readSavedCalendar(calendar.id);
+        return saved && this.assign(calendar, saved.events, firstDay, lastDay);
       }),
     );
     const available = calendars.filter((events) => events !== null);
@@ -80,42 +58,24 @@ export class IcalCalendarSource implements CalendarSource {
       this.settings.calendars.map(async (calendar) => {
         try {
           const ical = await fetchCalendar(calendar.link);
-          const events = this.parse(calendar, ical, firstDay, lastDay);
-          // A full disk should not hide events that were just fetched.
-          await saveFetchedCalendar(calendar.id, ical).catch(() => undefined);
-          return events;
+          const events = await saveCalendar(calendar.id, ical, firstDay);
+          return this.assign(calendar, events, firstDay, lastDay);
         } catch {
-          return this.useSavedCopy(calendar, firstDay, lastDay, failures);
+          const saved = await readSavedCalendar(calendar.id);
+          failures.push({
+            calendarName: calendar.name,
+            showingFrom: saved?.fetchedAt ?? null,
+          });
+          return this.assign(calendar, saved?.events ?? [], firstDay, lastDay);
         }
       }),
     );
     return { events: mergeEvents(calendars), failures };
   }
 
-  private async useSavedCopy(
+  private assign(
     calendar: CalendarSettings,
-    firstDay: DayKey,
-    lastDay: DayKey,
-    failures: CalendarFailure[],
-  ): Promise<CalendarEvent[]> {
-    const saved = await readSaved(calendar.id);
-    let events: CalendarEvent[] = [];
-    let showingFrom: Date | null = null;
-    if (saved) {
-      try {
-        events = this.parse(calendar, saved.ical, firstDay, lastDay);
-        showingFrom = new Date(saved.fetchedAt);
-      } catch {
-        // Report the failure below without any saved events.
-      }
-    }
-    failures.push({ calendarName: calendar.name, showingFrom });
-    return events;
-  }
-
-  private parse(
-    calendar: CalendarSettings,
-    ical: string,
+    events: readonly UnassignedEvent[],
     firstDay: DayKey,
     lastDay: DayKey,
   ): CalendarEvent[] {
@@ -123,9 +83,8 @@ export class IcalCalendarSource implements CalendarSource {
       calendar.assignedTo === "everyone"
         ? this.settings.members.map(({ id }) => id)
         : calendar.assignedTo;
-    return parseIcal(ical, firstDay, lastDay).map((event) => ({
-      ...event,
-      memberIds,
-    }));
+    return events
+      .filter((event) => touchesRange(event, firstDay, lastDay))
+      .map((event) => ({ ...event, memberIds }));
   }
 }

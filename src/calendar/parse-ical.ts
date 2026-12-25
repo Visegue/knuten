@@ -1,16 +1,10 @@
 import ICAL from "ical.js";
 
 import { addDays, startOfDay, type DayKey } from "@/domain/day";
-import { isOnDay, type CalendarEvent } from "@/domain/event";
+import { touchesRange, type UnassignedEvent } from "@/domain/event";
 
 /** Stops a malformed rule, such as one event per second, from hanging the app. */
 const MAX_OCCURRENCES = 20_000;
-
-type EventWithoutMembers = CalendarEvent extends infer Event
-  ? Event extends CalendarEvent
-    ? Omit<Event, "memberIds">
-    : never
-  : never;
 
 const compact = (day: DayKey) => day.replaceAll("-", "");
 
@@ -54,7 +48,7 @@ function createEvent(
   start: ICAL.Time,
   end: ICAL.Time,
   occurrence: string,
-): EventWithoutMembers {
+): UnassignedEvent {
   const details = {
     // The same invitation in two calendars gets the same ID.
     id: `${event.uid}:${occurrence}`,
@@ -123,23 +117,16 @@ export function parseIcal(
   ical: string,
   firstDay: DayKey,
   lastDay: DayKey,
-): EventWithoutMembers[] {
+): UnassignedEvent[] {
   const calendar = new ICAL.Component(
     ICAL.parse(keepRelevantEvents(ical, firstDay, lastDay)),
   );
   const components = calendar.getAllSubcomponents("vevent");
-  const rangeStart = startOfDay(firstDay);
   const rangeEnd = startOfDay(addDays(lastDay, 1));
-  const found: EventWithoutMembers[] = [];
+  const found: UnassignedEvent[] = [];
 
-  const add = (event: EventWithoutMembers) => {
-    const candidate = { ...event, memberIds: [] };
-    const touchesRange =
-      candidate.kind === "all-day"
-        ? candidate.firstDay <= lastDay && candidate.lastDay >= firstDay
-        : candidate.start < rangeEnd &&
-          (candidate.end > rangeStart || isOnDay(candidate, firstDay));
-    if (touchesRange) found.push(event);
+  const add = (event: UnassignedEvent) => {
+    if (touchesRange(event, firstDay, lastDay)) found.push(event);
   };
 
   // Changed occurrences are added on their own, since they can be moved into

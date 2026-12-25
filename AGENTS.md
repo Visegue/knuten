@@ -5,7 +5,7 @@ A family dashboard for a wall-mounted iPad, with a personal view per family memb
 ## Architecture
 
 - `src/domain/`: days, events, family members and Swedish formatting. Pure functions with no React or Expo imports.
-- `src/calendar/`: loading events. Views only depend on the `CalendarSource` interface. `IcalCalendarSource` reads secret iCal links and keeps a saved copy for offline use.
+- `src/calendar/`: loading events. Views only depend on the `CalendarSource` interface. `IcalCalendarSource` reads secret iCal links and saves the coming four weeks for offline use. Save only what the views show, never the fetched file.
 - `src/settings/`: family members and calendars. `device-storage.ts` is the only place that touches the Keychain and files; `device-storage.web.ts` keeps everything in memory.
 - `src/components/`, `src/app/`: UI and routes. `CalendarScreen` handles the panel, tablet and phone layouts.
 - `src/theme/`: colours, fonts, spacing and breakpoints.

@@ -7,8 +7,9 @@ import {
   normalizeCalendarLink,
   type CalendarLinkProblem,
 } from "@/calendar/calendar-link";
-import { saveFetchedCalendar } from "@/calendar/ical-calendar-source";
+import { useCalendar } from "@/calendar/calendar-provider";
 import { readCalendarName } from "@/calendar/parse-ical";
+import { saveCalendar } from "@/calendar/saved-calendar";
 import {
   Choice,
   ChoiceList,
@@ -47,6 +48,7 @@ export default function CalendarSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { settings, save } = useSettings();
+  const { today } = useCalendar();
   const calendar = settings.calendars.find((candidate) => candidate.id === id);
 
   const [name, setName] = useState(calendar?.name ?? "");
@@ -80,7 +82,7 @@ export default function CalendarSettingsScreen() {
         savedLink = normalizeCalendarLink(link);
         const ical = await fetchCalendar(savedLink);
         suggestedName = readCalendarName(ical);
-        await saveFetchedCalendar(calendarId, ical);
+        await saveCalendar(calendarId, ical, today);
       }
       await save(
         withCalendar(settings, {

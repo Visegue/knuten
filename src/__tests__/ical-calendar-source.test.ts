@@ -4,13 +4,13 @@ import {
   normalizeCalendarLink,
 } from "@/calendar/calendar-link";
 import { IcalCalendarSource } from "@/calendar/ical-calendar-source";
-import { keepOnlyCalendars } from "@/settings/device-storage";
+import * as storage from "@/settings/device-storage";
 import type { Settings } from "@/settings/settings";
 import { calendar, event } from "@/test-support/ical-fixtures";
 
-jest.mock("@/settings/device-storage", () =>
-  jest.requireActual("@/settings/device-storage.web"),
-);
+jest.mock("@/settings/device-storage", () => ({
+  ...jest.requireActual("@/settings/device-storage.web"),
+}));
 
 const settings: Settings = {
   members: [
@@ -37,7 +37,7 @@ const responses: Record<string, () => Response> = {};
 const range = ["2026-01-05", "2026-01-11"] as const;
 
 beforeEach(async () => {
-  await keepOnlyCalendars([]);
+  await storage.keepOnlyCalendars([]);
   responses.ada = () =>
     new Response(calendar(event("gemensam", ...time), event("egen", ...time)));
   responses.bo = () => new Response(calendar(event("gemensam", ...time)));
@@ -75,6 +75,46 @@ it("keeps showing saved events when one calendar fails", async () => {
     "gemensam: a+b",
     "egen: a",
   ]);
+});
+
+it("saves only what is shown, for the coming four weeks", async () => {
+  responses.ada = () =>
+    new Response(
+      calendar(
+        event(
+          "nära",
+          ...time,
+          "DESCRIPTION:privat anteckning",
+          "ATTENDEE;CN=Cia:mailto:cia@example.com",
+          "LOCATION:Badhuset\\, Exempelgatan 1",
+        ),
+        event("gammal", "DTSTART:20250106T080000Z", "DTEND:20250106T090000Z"),
+        event("om tre veckor", "DTSTART;VALUE=DATE:20260126"),
+        event("om två månader", "DTSTART;VALUE=DATE:20260306"),
+      ),
+    );
+  const source = new IcalCalendarSource(settings);
+  await source.refresh(...range);
+
+  const file = (await storage.readCalendar("ada"))!;
+  expect(file).not.toMatch(/anteckning|cia@|Exempelgatan|gammal|två månader/);
+  const later = await source.loadSaved("2026-01-26", "2026-02-01");
+  expect(summarize(later!.events)).toEqual(["om tre veckor: a"]);
+  const first = await source.loadSaved(...range);
+  expect(first!.events[0]).toMatchObject({
+    title: "nära",
+    location: "Badhuset",
+    start: new Date("2026-01-06T08:00:00Z"),
+  });
+});
+
+it("shows fetched events even if they cannot be saved", async () => {
+  jest.spyOn(storage, "writeCalendar").mockRejectedValue(new Error("full"));
+  const { events, failures } = await new IcalCalendarSource(settings).refresh(
+    ...range,
+  );
+  expect(summarize(events)).toEqual(["gemensam: a+b", "egen: a"]);
+  expect(failures).toEqual([]);
 });
 
 it("reports a calendar that has never been fetched", async () => {

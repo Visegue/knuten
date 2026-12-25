@@ -19,7 +19,7 @@ import type {
 } from "./calendar-source";
 
 export const UPCOMING_DAYS = 6;
-const REFRESH_INTERVAL = 5 * 60_000;
+const REFRESH_INTERVAL = 15 * 60_000;
 
 type CalendarState = {
   now: Date;

@@ -125,6 +125,20 @@ it("explains a bad link and saves nothing", async () => {
   expect((await saved()).calendars).toEqual([]);
 });
 
+it("explains when a calendar is damaged", async () => {
+  await renderApp("/settings/calendar/new", { ...family, calendars: [] });
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n"));
+  await fireEvent.press(screen.getByLabelText("Hela familjen"));
+  await fireEvent.changeText(screen.getByLabelText("Hemlig adress"), LINK);
+  await fireEvent.press(screen.getByText("Spara"));
+  await flush();
+
+  expect(screen.getByText(/leder inte till en kalender/)).toBeTruthy();
+  expect((await saved()).calendars).toEqual([]);
+});
+
 it("hides a saved link and keeps it when the field is left empty", async () => {
   await renderApp("/settings/calendar/own", family);
   expect(JSON.stringify(screen.toJSON())).not.toContain("hemlig/basic");
