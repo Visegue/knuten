@@ -20,7 +20,11 @@ search.check_contracting_rules = function limited(this: ICAL.RecurIterator) {
   return isMatch;
 };
 
-const EVENT = /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT(?:\r?\n|$)/gim;
+// Matches line by line. Hermes reads [\s\S]*? to the end of the file for every
+// event, which freezes the app for large calendars. Node does not, so the tests
+// cannot show it.
+const EVENT =
+  /^BEGIN:VEVENT\r?\n(?:(?!END:VEVENT)[^\n]*\n)*END:VEVENT(?:\r?\n|$)/gim;
 
 const compact = (day: DayKey) => day.replaceAll("-", "");
 
@@ -107,6 +111,17 @@ function createEvent(
     start: start.toJSDate(),
     end: end.toJSDate(),
   };
+}
+
+/**
+ * How long the event lasts by the clock on the wall. The real time differs when
+ * the first occurrence passes a daylight-saving change, unlike later ones.
+ */
+function clockDuration(event: ICAL.Event): ICAL.Duration {
+  const { startDate, endDate } = event;
+  return startDate.zone?.tzid === endDate.zone?.tzid
+    ? endDate.subtractDate(startDate)
+    : event.duration;
 }
 
 /**
@@ -226,6 +241,7 @@ function readEvent(
   const rangeEnd = startOfDay(addDays(lastDay, 1));
   const found: UnassignedEvent[] = [];
   const isSameDayOfMonth = repeatsOnSameDayOfMonth(component);
+  const duration = clockDuration(event);
   const occurrences = event.iterator(skipAhead(event, firstDay));
   for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
     const start = occurrences.next();
@@ -238,7 +254,7 @@ function readEvent(
     const key = timeKey(start);
     if (isCancelledDate(start) || changed.has(`${event.uid}:${key}`)) continue;
     const end = start.clone();
-    end.addDuration(event.duration);
+    end.addDuration(duration);
     found.push(createEvent(event, start, end, key));
   }
   return found;

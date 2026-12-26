@@ -72,6 +72,40 @@ it("keeps local time when daylight saving begins", () => {
 });
 
 it.each([
+  ["begins", "20260328", "20260329", "2026-04-04", "20:00", "05:00"],
+  ["ends", "20261024", "20261025", "2026-10-31", "21:00", "06:00"],
+])(
+  "keeps the end time when the first night is when daylight saving %s",
+  (_, first, next, day, start, end) => {
+    const ical = calendar(
+      event(
+        "Natt",
+        `DTSTART;TZID=Europe/Stockholm:${first}T220000`,
+        `DTEND;TZID=Europe/Stockholm:${next}T070000`,
+        "RRULE:FREQ=WEEKLY",
+      ),
+    );
+    expect(parse(ical, day, day)).toEqual([
+      `Natt ${day}T${start}:00.000Z ${addDays(day, 1)}T${end}:00.000Z`,
+    ]);
+  },
+);
+
+it("reads events with either line ending, up to the end of the file", () => {
+  const ical = calendar(
+    event("a", "DTSTART:20260106T080000Z", "DESCRIPTION:END:VEVENT"),
+    event("trasig", "DTSTART:20260106T080000Z", "RRULE:FREQ=NONSENSE"),
+    event("b", "DTSTART:20260107T080000Z"),
+  );
+  const expected = [
+    "a 2026-01-06T08:00:00.000Z 2026-01-06T08:00:00.000Z",
+    "b 2026-01-07T08:00:00.000Z 2026-01-07T08:00:00.000Z",
+  ];
+  expect(parse(ical)).toEqual(expected);
+  expect(parse(ical.replaceAll("\r\n", "\n").trimEnd())).toEqual(expected);
+});
+
+it.each([
   ["repeated", "20260105T170000,20260105T170000,20260107T170000"],
   ["matching nothing", "20260104T170000,20260105T170000,20260107T170000"],
 ])("leaves out cancelled dates when one is %s", (_, dates) => {
