@@ -60,6 +60,7 @@ export function CalendarProvider({
 
   useEffect(() => {
     let isCurrent = true;
+    let isUpdated = false;
     let latest: AbortController | null = null;
     const lastDay = addDays(today, UPCOMING_DAYS);
     const refresh = async () => {
@@ -67,14 +68,16 @@ export function CalendarProvider({
       latest?.abort();
       const { signal } = (latest = new AbortController());
       const snapshot = await source.refresh(today, lastDay, signal);
-      if (!signal.aborted) setLoaded({ source, snapshot });
+      if (signal.aborted) return;
+      isUpdated = true;
+      setLoaded({ source, snapshot });
     };
     const start = async () => {
       const saved = await source.loadSaved(today, lastDay);
+      if (!isCurrent) return;
       // Returning to the app can start a refresh before this is done.
-      if (!isCurrent || latest) return;
-      if (saved) setLoaded({ source, snapshot: saved });
-      await refresh();
+      if (saved && !isUpdated) setLoaded({ source, snapshot: saved });
+      if (!latest) await refresh();
     };
     void start();
     const timer = setInterval(() => void refresh(), REFRESH_INTERVAL);

@@ -124,12 +124,14 @@ it("tells how old saved events are while they are being updated", async () => {
 });
 
 /** Lets a test return to the app, and answer each refresh when it wants to. */
-async function renderWithHeldRefreshes() {
+async function renderWithHeldRefreshes(
+  loadSaved: CalendarSource["loadSaved"] = async () => null,
+) {
   const listen = jest.spyOn(AppState, "addEventListener");
   const answers: ((title: string) => Promise<void>)[] = [];
   const signals: AbortSignal[] = [];
   await renderApp({
-    loadSaved: async () => null,
+    loadSaved,
     refresh: (_first, _last, signal) =>
       new Promise((resolve) => {
         signals.push(signal!);
@@ -168,4 +170,26 @@ it("ignores an older update that finishes after a newer one", async () => {
   await answers[0]("Gammalt");
   expect(screen.getByText("Nytt")).toBeTruthy();
   expect(screen.queryByText("Gammalt")).toBeNull();
+});
+
+it.each([
+  ["shows saved events while an update is running", false, "Sparat"],
+  ["keeps updated events when saved ones are read later", true, "Nytt"],
+])("%s", async (_, isAnswered, expected) => {
+  let finishReading = () => {};
+  const { answers, resume } = await renderWithHeldRefreshes(
+    () =>
+      new Promise((resolve) => {
+        finishReading = () =>
+          resolve({
+            events: [{ ...events[0], title: "Sparat" }],
+            failures: [],
+          });
+      }),
+  );
+  await resume();
+  if (isAnswered) await answers[0]("Nytt");
+  await act(async () => finishReading());
+  expect(screen.getByText(expected)).toBeTruthy();
+  expect(answers).toHaveLength(1);
 });

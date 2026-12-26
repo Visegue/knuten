@@ -6,6 +6,20 @@ import { touchesRange, type UnassignedEvent } from "@/domain/event";
 /** Stops a malformed rule, such as one event per second, from hanging the app. */
 const MAX_OCCURRENCES = 20_000;
 
+// Some rules never match a date, such as 30 February, and ical.js then searches
+// forever. It can start searching as soon as an iterator is created, so the
+// limit has to be on the class. Reaching it skips the event.
+const search = ICAL.RecurIterator.prototype;
+const matchesRule = search.check_contracting_rules;
+const misses = new WeakMap<ICAL.RecurIterator, number>();
+search.check_contracting_rules = function limited(this: ICAL.RecurIterator) {
+  const isMatch = matchesRule.call(this);
+  const count = isMatch ? 0 : (misses.get(this) ?? 0) + 1;
+  if (count > MAX_OCCURRENCES) throw new Error("Rule matches no date");
+  misses.set(this, count);
+  return isMatch;
+};
+
 const EVENT = /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT(?:\r?\n|$)/gim;
 
 const compact = (day: DayKey) => day.replaceAll("-", "");
@@ -177,24 +191,6 @@ function parseCalendar(ical: string): ICAL.Component {
   }
 }
 
-/**
- * Some rules never match a date, such as 30 February, and ical.js then
- * searches forever. This makes it give up with an error instead.
- */
-function limitSearch(occurrences: ICAL.RecurExpansion) {
-  // The brackets reach a private field, since ical.js offers no limit itself.
-  for (const iterator of occurrences["ruleIterators"]) {
-    const matches = iterator.check_contracting_rules.bind(iterator);
-    let misses = 0;
-    iterator.check_contracting_rules = () => {
-      const isMatch = matches();
-      misses = isMatch ? 0 : misses + 1;
-      if (misses > MAX_OCCURRENCES) throw new Error("Rule matches no date");
-      return isMatch;
-    };
-  }
-}
-
 /** ical.js moves 29 February to 1 March, but other years should be skipped. */
 function repeatsOnSameDayOfMonth(component: ICAL.Component): boolean {
   const rules = component.getAllProperties("rrule");
@@ -231,7 +227,6 @@ function readEvent(
   const found: UnassignedEvent[] = [];
   const isSameDayOfMonth = repeatsOnSameDayOfMonth(component);
   const occurrences = event.iterator(skipAhead(event, firstDay));
-  limitSearch(occurrences);
   for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
     const start = occurrences.next();
     if (!start) break;
