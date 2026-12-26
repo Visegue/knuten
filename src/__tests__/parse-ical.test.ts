@@ -71,6 +71,55 @@ it("keeps local time when daylight saving begins", () => {
   ]);
 });
 
+it.each([
+  ["repeated", "20260105T170000,20260105T170000,20260107T170000"],
+  ["matching nothing", "20260104T170000,20260105T170000,20260107T170000"],
+])("leaves out cancelled dates when one is %s", (_, dates) => {
+  const ical = calendar(weekly(`EXDATE;TZID=Europe/Stockholm:${dates}`));
+  expect(parse(ical)).toEqual([]);
+});
+
+it("accepts cancelled dates written without a time, or with one", () => {
+  const ical = calendar(
+    weekly("EXDATE;VALUE=DATE:20260105,20260107"),
+    event(
+      "Heldag",
+      "DTSTART;VALUE=DATE:20251229",
+      "RRULE:FREQ=WEEKLY",
+      "EXDATE:20260105T000000Z",
+    ),
+  );
+  expect(parse(ical)).toEqual([]);
+});
+
+it("handles a long run of cancelled dates", () => {
+  const dates = Array.from({ length: 700 }, (_, index) =>
+    addDays("2024-01-01", index).replaceAll("-", ""),
+  );
+  const ical = calendar(
+    event(
+      "Daglig",
+      "DTSTART;VALUE=DATE:20240101",
+      "RRULE:FREQ=DAILY;COUNT=740",
+      `EXDATE;VALUE=DATE:${dates.join(",")}`,
+    ),
+  );
+  expect(parse(ical, "2025-11-30", "2025-12-01")).toEqual([
+    "Daglig 2025-12-01 2025-12-01",
+  ]);
+});
+
+it("skips a broken event but keeps the others", () => {
+  const ical = calendar(
+    event("trasig", "DTSTART:20260106T080000Z", "RRULE:FREQ=NONSENSE"),
+    event("tom"),
+    event("hel", "DTSTART:20260106T080000Z", "DTEND:20260106T090000Z"),
+  );
+  expect(parse(ical)).toEqual([
+    "hel 2026-01-06T08:00:00.000Z 2026-01-06T09:00:00.000Z",
+  ]);
+});
+
 // COUNT turns off the shortcut for old events, which gives the expected result.
 it.each([
   "FREQ=DAILY",

@@ -30,7 +30,7 @@ export async function writeCalendar(id: string, value: string): Promise<void> {
   calendarDirectory().create({ intermediates: true, idempotent: true });
   const file = calendarFile(id);
   if (!file.exists) file.create();
-  file.write(value);
+  await file.write(value);
 }
 
 /** Deletes every other file, including those from removed calendars. */

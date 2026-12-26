@@ -19,7 +19,7 @@ import type {
 } from "./calendar-source";
 
 export const UPCOMING_DAYS = 6;
-const REFRESH_INTERVAL = 15 * 60_000;
+export const REFRESH_INTERVAL = 15 * 60_000;
 
 type CalendarState = {
   now: Date;
@@ -27,6 +27,8 @@ type CalendarState = {
   family: readonly FamilyMember[];
   events: readonly CalendarEvent[];
   failures: readonly CalendarFailure[];
+  /** Set while events from an earlier visit are shown and being updated. */
+  savedAt: Date | null;
   isSample: boolean;
   isLoading: boolean;
   reload: () => void;
@@ -92,6 +94,7 @@ export function CalendarProvider({
       family,
       events: snapshot?.events ?? [],
       failures: snapshot?.failures ?? [],
+      savedAt: snapshot?.savedAt ?? null,
       isSample,
       isLoading: snapshot === null,
       reload: () => setReloadCount((count) => count + 1),

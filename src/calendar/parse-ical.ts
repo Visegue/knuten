@@ -1,10 +1,12 @@
 import ICAL from "ical.js";
 
-import { addDays, startOfDay, type DayKey } from "@/domain/day";
+import { addDays, daysBetween, startOfDay, type DayKey } from "@/domain/day";
 import { touchesRange, type UnassignedEvent } from "@/domain/event";
 
 /** Stops a malformed rule, such as one event per second, from hanging the app. */
 const MAX_OCCURRENCES = 20_000;
+
+const EVENT = /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT(?:\r?\n|$)/gim;
 
 const compact = (day: DayKey) => day.replaceAll("-", "");
 
@@ -21,21 +23,39 @@ function keepRelevantEvents(
   const earliest = compact(addDays(firstDay, -1));
   const latest = compact(addDays(lastDay, 1));
   const unfolded = ical.replace(/\r?\n[ \t]/g, "");
-  return unfolded.replace(
-    /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT(?:\r?\n|$)/gim,
-    (event) => {
-      if (/^(RRULE|RDATE|RECURRENCE-ID)[;:]/im.test(event)) return event;
-      const start = /^DTSTART[^:\r\n]*:(\d{8})/im.exec(event)?.[1];
-      const end = /^DTEND[^:\r\n]*:(\d{8})/im.exec(event)?.[1];
-      if (start && start > latest) return "";
-      if (end && end < earliest) return "";
-      return event;
-    },
-  );
+  return unfolded.replace(EVENT, (event) => {
+    if (/^(RRULE|RDATE|RECURRENCE-ID)[;:]/im.test(event)) return event;
+    const start = /^DTSTART[^:\r\n]*:(\d{8})/im.exec(event)?.[1];
+    const end = /^DTEND[^:\r\n]*:(\d{8})/im.exec(event)?.[1];
+    if (start && start > latest) return "";
+    if (end && end < earliest) return "";
+    return event;
+  });
 }
+
+/** The day as written in the calendar, in the event's own time zone. */
+const dayOf = (time: ICAL.Time): DayKey => time.toString().slice(0, 10);
 
 const timeKey = (time: ICAL.Time) =>
   time.isDate ? time.toString() : String(time.toJSDate().getTime());
+
+/** cyrb53: a short, stable hash. Not meant to withstand an attacker. */
+function hash(text: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a =
+    Math.imul(a ^ (a >>> 16), 2246822507) ^
+    Math.imul(b ^ (b >>> 13), 3266489909);
+  b =
+    Math.imul(b ^ (b >>> 16), 2246822507) ^
+    Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
 
 function shortLocation(location: string | null): string | undefined {
   const place = location?.split(/[,\n]/)[0].trim();
@@ -51,14 +71,15 @@ function createEvent(
 ): UnassignedEvent {
   const details = {
     // The same invitation in two calendars gets the same ID.
-    id: `${event.uid}:${occurrence}`,
+    // The original is hashed, since some calendars put addresses in it.
+    id: `${hash(event.uid)}:${occurrence}`,
     title: event.summary?.trim() || "Utan titel",
     location: shortLocation(event.location),
   };
   if (start.isDate) {
     const firstDay = start.toString();
     // The end date is exclusive in iCalendar.
-    const lastDay = addDays(end.toString().slice(0, 10), -1);
+    const lastDay = addDays(dayOf(end), -1);
     return {
       ...details,
       kind: "all-day",
@@ -73,8 +94,6 @@ function createEvent(
     end: end.toJSDate(),
   };
 }
-
-const DAY = 86_400_000;
 
 /**
  * A later start for a daily or weekly event, shortly before the range. Stepping
@@ -92,10 +111,8 @@ function skipAhead(event: ICAL.Event, firstDay: DayKey): ICAL.Time | undefined {
   }
 
   const start = event.startDate;
-  const daysUntilRange =
-    (Date.parse(firstDay) - Date.UTC(start.year, start.month - 1, start.day)) /
-    DAY;
-  const durationInDays = Math.ceil((event.duration.toSeconds() * 1000) / DAY);
+  const daysUntilRange = daysBetween(dayOf(start), firstDay);
+  const durationInDays = Math.ceil(event.duration.toSeconds() / 86_400);
   // Whole weeks keep both the weekday and the interval. One extra period keeps
   // the new start itself, which ical.js always includes, out of the range.
   const period = rule.interval * 7;
@@ -112,24 +129,103 @@ const isCancelled = (component: ICAL.Component) =>
   String(component.getFirstPropertyValue("status")).toUpperCase() ===
   "CANCELLED";
 
+/**
+ * Takes the cancelled dates out of the event and returns a check for them.
+ * ical.js loses its place when a date is repeated or matches no occurrence,
+ * and then shows the cancelled occurrences that follow.
+ */
+function takeCancelledDates(
+  component: ICAL.Component,
+): (start: ICAL.Time) => boolean {
+  const times = new Set<string>();
+  const days = new Set<DayKey>();
+  for (const property of component.getAllProperties("exdate")) {
+    for (const value of property.getValues()) {
+      if (!(value instanceof ICAL.Time)) continue;
+      times.add(timeKey(value));
+      // Some calendars cancel a whole date, or write a time for all-day events.
+      if (value.isDate || isAllDay(component)) days.add(dayOf(value));
+    }
+  }
+  component.removeAllProperties("exdate");
+  return (start) => times.has(timeKey(start)) || days.has(dayOf(start));
+}
+
+function isAllDay(component: ICAL.Component): boolean {
+  const start = component.getFirstPropertyValue("dtstart");
+  return start instanceof ICAL.Time && start.isDate;
+}
+
+/** Parses the calendar, leaving out single events that cannot be read. */
+function parseCalendar(ical: string): ICAL.Component {
+  try {
+    return new ICAL.Component(ICAL.parse(ical));
+  } catch (error) {
+    let readable = 0;
+    const repaired = ical.replace(EVENT, (event) => {
+      try {
+        ICAL.parse(`BEGIN:VCALENDAR\r\n${event.trimEnd()}\r\nEND:VCALENDAR`);
+        readable += 1;
+        return event;
+      } catch {
+        return "";
+      }
+    });
+    // With nothing left, the calendar itself is the problem.
+    if (readable === 0) throw error;
+    return new ICAL.Component(ICAL.parse(repaired));
+  }
+}
+
+/** Every occurrence of one VEVENT that touches the range. */
+function readEvent(
+  component: ICAL.Component,
+  changed: ReadonlySet<string>,
+  firstDay: DayKey,
+  lastDay: DayKey,
+): UnassignedEvent[] {
+  const isCancelledDate = takeCancelledDates(component);
+  // An explicit list stops ical.js from searching every event for each one.
+  const event = new ICAL.Event(component, { exceptions: [] });
+  if (!event.startDate) return [];
+
+  if (event.isRecurrenceException() || !event.isRecurring()) {
+    const original = event.recurrenceId ?? event.startDate;
+    return [
+      createEvent(event, event.startDate, event.endDate, timeKey(original)),
+    ];
+  }
+
+  const rangeEnd = startOfDay(addDays(lastDay, 1));
+  const found: UnassignedEvent[] = [];
+  const occurrences = event.iterator(skipAhead(event, firstDay));
+  for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
+    const start = occurrences.next();
+    if (!start) break;
+    const isAfterRange = start.isDate
+      ? start.toString() > lastDay
+      : start.toJSDate() >= rangeEnd;
+    if (isAfterRange) break;
+    const key = timeKey(start);
+    if (isCancelledDate(start) || changed.has(`${event.uid}:${key}`)) continue;
+    const end = start.clone();
+    end.addDuration(event.duration);
+    found.push(createEvent(event, start, end, key));
+  }
+  return found;
+}
+
 /** Reads an iCalendar file, with repeating events expanded over the range. */
 export function parseIcal(
   ical: string,
   firstDay: DayKey,
   lastDay: DayKey,
 ): UnassignedEvent[] {
-  const calendar = new ICAL.Component(
-    ICAL.parse(keepRelevantEvents(ical, firstDay, lastDay)),
-  );
-  const components = calendar.getAllSubcomponents("vevent");
-  const rangeEnd = startOfDay(addDays(lastDay, 1));
-  const found: UnassignedEvent[] = [];
+  const components = parseCalendar(
+    keepRelevantEvents(ical, firstDay, lastDay),
+  ).getAllSubcomponents("vevent");
 
-  const add = (event: UnassignedEvent) => {
-    if (touchesRange(event, firstDay, lastDay)) found.push(event);
-  };
-
-  // Changed occurrences are added on their own, since they can be moved into
+  // Changed occurrences are read on their own, since they can be moved into
   // the range from outside it. The repeating event then skips them.
   const changed = new Set<string>();
   for (const component of components) {
@@ -140,51 +236,17 @@ export function parseIcal(
     }
   }
 
-  for (const component of components) {
-    if (isCancelled(component)) continue;
-    // An explicit list stops ical.js from searching every event for each one.
-    const event = new ICAL.Event(component, { exceptions: [] });
-    if (!event.startDate) continue;
-
-    if (event.isRecurrenceException()) {
-      add(
-        createEvent(
-          event,
-          event.startDate,
-          event.endDate,
-          timeKey(event.recurrenceId),
-        ),
-      );
-      continue;
-    }
-    if (!event.isRecurring()) {
-      add(
-        createEvent(
-          event,
-          event.startDate,
-          event.endDate,
-          timeKey(event.startDate),
-        ),
-      );
-      continue;
-    }
-
-    const occurrences = event.iterator(skipAhead(event, firstDay));
-    for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
-      const start = occurrences.next();
-      if (!start) break;
-      const isAfterRange = start.isDate
-        ? start.toString() > lastDay
-        : start.toJSDate() >= rangeEnd;
-      if (isAfterRange) break;
-      const key = timeKey(start);
-      if (changed.has(`${event.uid}:${key}`)) continue;
-      const end = start.clone();
-      end.addDuration(event.duration);
-      add(createEvent(event, start, end, key));
-    }
-  }
-  return found;
+  return components
+    .filter((component) => !isCancelled(component))
+    .flatMap((component) => {
+      try {
+        return readEvent(component, changed, firstDay, lastDay);
+      } catch {
+        // One event that cannot be read should not hide all the others.
+        return [];
+      }
+    })
+    .filter((event) => touchesRange(event, firstDay, lastDay));
 }
 
 /** The calendar's own name, offered as a suggestion when it is added. */

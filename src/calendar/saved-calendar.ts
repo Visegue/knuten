@@ -1,13 +1,31 @@
 import { addDays, type DayKey } from "@/domain/day";
 import type { UnassignedEvent } from "@/domain/event";
-import { readCalendar, writeCalendar } from "@/settings/device-storage";
-import { CalendarLinkError } from "./calendar-link";
+import {
+  keepOnlyCalendars,
+  readCalendar,
+  writeCalendar,
+} from "@/settings/device-storage";
+import { createQueue } from "@/settings/in-order";
 import { parseIcal } from "./parse-ical";
 
 /** How far ahead events stay available without a network connection. */
 const SAVED_DAYS = 28;
 
 type SavedCalendar = { fetchedAt: Date; events: UnassignedEvent[] };
+
+/** Calendars that may be on the disk. Null until the settings are read. */
+let currentIds: ReadonlySet<string> | null = null;
+
+const inOrder = createQueue();
+
+/**
+ * Deletes the saved events of every other calendar. A fetch that is still
+ * running for one of them can no longer save its events afterwards.
+ */
+export function keepSavedCalendars(ids: readonly string[]): Promise<void> {
+  currentIds = new Set(ids);
+  return inOrder(() => keepOnlyCalendars(ids));
+}
 
 /**
  * Reads a fetched calendar and saves the coming weeks. Only what Knuten shows
@@ -18,16 +36,12 @@ export async function saveCalendar(
   ical: string,
   today: DayKey,
 ): Promise<UnassignedEvent[]> {
-  let events: UnassignedEvent[];
-  try {
-    events = parseIcal(ical, today, addDays(today, SAVED_DAYS));
-  } catch {
-    // The parser's own error can quote private event details.
-    throw new CalendarLinkError("not-a-calendar");
-  }
+  const events = parseIcal(ical, today, addDays(today, SAVED_DAYS));
   const saved: SavedCalendar = { fetchedAt: new Date(), events };
+  await inOrder(async () => {
+    if (currentIds?.has(id)) await writeCalendar(id, JSON.stringify(saved));
+  }).catch(() => undefined);
   // A full disk should not hide events that were just fetched.
-  await writeCalendar(id, JSON.stringify(saved)).catch(() => undefined);
   return events;
 }
 

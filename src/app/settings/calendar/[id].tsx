@@ -1,15 +1,12 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   CalendarLinkError,
-  fetchCalendar,
-  normalizeCalendarLink,
+  checkCalendarLink,
   type CalendarLinkProblem,
 } from "@/calendar/calendar-link";
 import { useCalendar } from "@/calendar/calendar-provider";
-import { readCalendarName } from "@/calendar/parse-ical";
-import { saveCalendar } from "@/calendar/saved-calendar";
 import {
   Choice,
   ChoiceList,
@@ -22,6 +19,7 @@ import {
 import { SettingsPage } from "@/components/settings-page";
 import {
   createId,
+  replaceCalendar,
   withCalendar,
   withoutCalendar,
   type CalendarSettings,
@@ -34,9 +32,10 @@ const problemTexts: Record<CalendarLinkProblem, string> = {
   "not-secure":
     "Länken är inte krypterad. Använd en adress som börjar med https://.",
   unreachable:
-    "Kalendern gick inte att nå. Kontrollera internetanslutningen och försök igen.",
+    "Kalendern gick inte att nå. Kontrollera internetanslutningen. Adresser som skickar vidare till en annan sida stöds inte.",
   denied:
     "Kalendern nekade åtkomst. Adressen kan ha återställts. Kopiera den på nytt.",
+  "too-large": "Kalendern är för stor för att visas i Knuten.",
   "not-a-calendar":
     "Länken leder inte till en kalender. Kopiera den hemliga adressen i iCal-format.",
 };
@@ -59,6 +58,14 @@ export default function CalendarSettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+
   const toggleMember = (memberId: string) =>
     setAssignedTo((current) => {
       if (current === "everyone") return [memberId];
@@ -75,23 +82,22 @@ export default function CalendarSettingsScreen() {
     }
     setIsBusy(true);
     try {
-      const calendarId = calendar?.id ?? createId();
-      let savedLink = calendar?.link;
-      let suggestedName: string | undefined;
-      if (!savedLink || link.trim()) {
-        savedLink = normalizeCalendarLink(link);
-        const ical = await fetchCalendar(savedLink);
-        suggestedName = readCalendarName(ical);
-        await saveCalendar(calendarId, ical, today);
-      }
-      await save(
-        withCalendar(settings, {
-          id: calendarId,
-          name: name.trim() || suggestedName || "Kalender",
-          link: savedLink,
+      const isNewLink = !calendar || link.trim() !== "";
+      const checked = isNewLink ? await checkCalendarLink(link, today) : null;
+      // Leaving the page cancels the change.
+      if (!isOpen.current) return;
+      await save((current) => {
+        // A new link gets a new ID, so events from the old one are deleted.
+        const next = {
+          id: checked || !calendar ? createId() : calendar.id,
+          name: name.trim() || checked?.name || "Kalender",
+          link: checked?.link ?? calendar?.link ?? "",
           assignedTo,
-        }),
-      );
+        };
+        return calendar
+          ? replaceCalendar(current, calendar.id, next)
+          : withCalendar(current, next);
+      });
       router.dismissTo("/settings");
     } catch (caught) {
       setError(
@@ -105,10 +111,12 @@ export default function CalendarSettingsScreen() {
 
   const remove = async () => {
     if (!calendar) return;
+    isOpen.current = false;
     try {
-      await save(withoutCalendar(settings, calendar.id));
+      await save((current) => withoutCalendar(current, calendar.id));
       router.dismissTo("/settings");
     } catch {
+      isOpen.current = true;
       setError("Kalendern kunde inte tas bort. Försök igen.");
     }
   };

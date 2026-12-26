@@ -33,6 +33,12 @@ export const calendar = (...events: string[]) =>
   ].join("\r\n");
 
 export const event = (uid: string, ...lines: string[]) =>
-  ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${uid}`, ...lines, "END:VEVENT"].join(
-    "\r\n",
-  );
+  [
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    ...(lines.some((line) => line.startsWith("SUMMARY:"))
+      ? []
+      : [`SUMMARY:${uid}`]),
+    ...lines,
+    "END:VEVENT",
+  ].join("\r\n");

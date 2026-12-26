@@ -6,7 +6,7 @@ import { TextButton } from "./text-button";
 type Props = {
   text: string;
   isProblem?: boolean;
-  action: { label: string; onPress: () => void };
+  action?: { label: string; onPress: () => void };
 };
 
 export function Notice({ text, isProblem = false, action }: Props) {
@@ -16,7 +16,7 @@ export function Notice({ text, isProblem = false, action }: Props) {
       accessibilityRole={isProblem ? "alert" : undefined}
     >
       <Text style={styles.text}>{text}</Text>
-      <TextButton label={action.label} onPress={action.onPress} />
+      {action && <TextButton label={action.label} onPress={action.onPress} />}
     </View>
   );
 }

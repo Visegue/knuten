@@ -11,6 +11,8 @@ export type CalendarSnapshot = {
   events: CalendarEvent[];
   /** Calendars that could not be updated. The others are unaffected. */
   failures: CalendarFailure[];
+  /** When saved events were fetched, until they have been refreshed. */
+  savedAt?: Date;
 };
 
 /**

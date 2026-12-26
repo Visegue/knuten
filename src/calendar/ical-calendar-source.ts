@@ -44,12 +44,23 @@ export class IcalCalendarSource implements CalendarSource {
     const calendars = await Promise.all(
       this.settings.calendars.map(async (calendar) => {
         const saved = await readSavedCalendar(calendar.id);
-        return saved && this.assign(calendar, saved.events, firstDay, lastDay);
+        return (
+          saved && {
+            fetchedAt: saved.fetchedAt.getTime(),
+            events: this.assign(calendar, saved.events, firstDay, lastDay),
+          }
+        );
       }),
     );
-    const available = calendars.filter((events) => events !== null);
+    const available = calendars.filter((calendar) => calendar !== null);
     if (available.length === 0) return null;
-    return { events: mergeEvents(available), failures: [] };
+    return {
+      events: mergeEvents(available.map(({ events }) => events)),
+      failures: [],
+      savedAt: new Date(
+        Math.min(...available.map(({ fetchedAt }) => fetchedAt)),
+      ),
+    };
   }
 
   async refresh(firstDay: DayKey, lastDay: DayKey): Promise<CalendarSnapshot> {

@@ -36,10 +36,10 @@ export default function MemberSettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
-  const saveAndClose = async (next: Settings) => {
+  const saveAndClose = async (change: (current: Settings) => Settings) => {
     setIsBusy(true);
     try {
-      await save(next);
+      await save(change);
       router.dismissTo("/settings");
     } catch {
       setError("Ändringen kunde inte sparas på enheten. Försök igen.");
@@ -53,13 +53,8 @@ export default function MemberSettingsScreen() {
       setError("Skriv ett namn.");
       return;
     }
-    void saveAndClose(
-      withMember(settings, {
-        id: member?.id ?? createId(),
-        name: trimmed,
-        color,
-      }),
-    );
+    const changed = { id: member?.id ?? createId(), name: trimmed, color };
+    void saveAndClose((current) => withMember(current, changed));
   };
 
   const ownCalendars = member ? calendarsOnlyFor(settings, member.id) : [];
@@ -106,7 +101,7 @@ export default function MemberSettingsScreen() {
               : `Ta bort ${member.name} från Knuten?`
           }
           onConfirm={() =>
-            void saveAndClose(withoutMember(settings, member.id))
+            void saveAndClose((current) => withoutMember(current, member.id))
           }
         />
       )}

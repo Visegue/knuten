@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useCalendar } from "@/calendar/calendar-provider";
+import { REFRESH_INTERVAL, useCalendar } from "@/calendar/calendar-provider";
 import { eventsOnDay, type CalendarEvent } from "@/domain/event";
 import type { FamilyMember } from "@/domain/family";
 import { formatMoment } from "@/domain/format";
@@ -31,7 +31,7 @@ export function CalendarScreen({
   threads,
   renderThreadHeads,
 }: Props) {
-  const { now, today, family, failures, isSample, isLoading, reload } =
+  const { now, today, family, failures, savedAt, isSample, isLoading, reload } =
     useCalendar();
   const router = useRouter();
   const { isPanel, isTablet } = useLayout();
@@ -48,6 +48,11 @@ export function CalendarScreen({
             label: "Lägg till er familj",
             onPress: () => router.push("/settings"),
           }}
+        />
+      )}
+      {savedAt && now.getTime() - savedAt.getTime() > REFRESH_INTERVAL && (
+        <Notice
+          text={`Uppdaterar… Visar händelser hämtade ${formatMoment(savedAt, now)}.`}
         />
       )}
       {failures.length > 0 && (

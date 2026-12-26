@@ -4,6 +4,7 @@ import {
   normalizeCalendarLink,
 } from "@/calendar/calendar-link";
 import { IcalCalendarSource } from "@/calendar/ical-calendar-source";
+import { keepSavedCalendars } from "@/calendar/saved-calendar";
 import * as storage from "@/settings/device-storage";
 import type { Settings } from "@/settings/settings";
 import { calendar, event } from "@/test-support/ical-fixtures";
@@ -37,7 +38,8 @@ const responses: Record<string, () => Response> = {};
 const range = ["2026-01-05", "2026-01-11"] as const;
 
 beforeEach(async () => {
-  await storage.keepOnlyCalendars([]);
+  await keepSavedCalendars([]);
+  await keepSavedCalendars(["ada", "bo"]);
   responses.ada = () =>
     new Response(calendar(event("gemensam", ...time), event("egen", ...time)));
   responses.bo = () => new Response(calendar(event("gemensam", ...time)));
@@ -82,7 +84,8 @@ it("saves only what is shown, for the coming four weeks", async () => {
     new Response(
       calendar(
         event(
-          "nära",
+          "uid@example.com",
+          "SUMMARY:nära",
           ...time,
           "DESCRIPTION:privat anteckning",
           "ATTENDEE;CN=Cia:mailto:cia@example.com",
@@ -97,6 +100,7 @@ it("saves only what is shown, for the coming four weeks", async () => {
   await source.refresh(...range);
 
   const file = (await storage.readCalendar("ada"))!;
+  expect(file).not.toContain("uid@example.com");
   expect(file).not.toMatch(/anteckning|cia@|Exempelgatan|gammal|två månader/);
   const later = await source.loadSaved("2026-01-26", "2026-02-01");
   expect(summarize(later!.events)).toEqual(["om tre veckor: a"]);
@@ -106,6 +110,35 @@ it("saves only what is shown, for the coming four weeks", async () => {
     location: "Badhuset",
     start: new Date("2026-01-06T08:00:00Z"),
   });
+});
+
+it("does not bring back a calendar removed during a fetch", async () => {
+  let respond!: (response: Response) => void;
+  jest.spyOn(globalThis, "fetch").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+  );
+  const source = new IcalCalendarSource({
+    ...settings,
+    calendars: [settings.calendars[0]],
+  });
+  const refresh = source.refresh(...range);
+  await keepSavedCalendars(["bo"]);
+  respond(new Response(calendar(event("borttagen", ...time))));
+  await refresh;
+  expect(await storage.readCalendar("ada")).toBeNull();
+});
+
+it("tells when the oldest of the saved events were fetched", async () => {
+  const source = new IcalCalendarSource(settings);
+  await source.refresh(...range);
+  const old = { fetchedAt: "2026-01-01T10:00:00.000Z", events: [] };
+  await storage.writeCalendar("bo", JSON.stringify(old));
+  const saved = await source.loadSaved(...range);
+  expect(saved!.savedAt).toEqual(new Date(old.fetchedAt));
+  expect((await source.refresh(...range)).savedAt).toBeUndefined();
 });
 
 it("shows fetched events even if they cannot be saved", async () => {
@@ -153,6 +186,49 @@ describe("links", () => {
         expect.objectContaining({ problem }),
       );
     }
+  });
+
+  it("refuses redirects and sends no cookies", async () => {
+    await fetchCalendar(settings.calendars[0].link);
+    expect(fetch).toHaveBeenCalledWith(
+      settings.calendars[0].link,
+      expect.objectContaining({ redirect: "error", credentials: "omit" }),
+    );
+  });
+
+  it("stops downloading when a calendar is too large", async () => {
+    let sent = 0;
+    responses.ada = () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            sent += 1;
+            if (sent > 100) controller.close();
+            else controller.enqueue(new Uint8Array(1_000_000));
+          },
+        }),
+      );
+    await expect(
+      fetchCalendar(settings.calendars[0].link),
+    ).rejects.toMatchObject({ problem: "too-large" });
+    expect(sent).toBeLessThan(20);
+  });
+
+  it("reads letters that are split between two parts", async () => {
+    const bytes = new TextEncoder().encode("BEGIN:VCALENDAR å");
+    responses.ada = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(bytes.slice(0, -1));
+            controller.enqueue(bytes.slice(-1));
+            controller.close();
+          },
+        }),
+      );
+    expect(await fetchCalendar(settings.calendars[0].link)).toBe(
+      "BEGIN:VCALENDAR å",
+    );
   });
 
   it.each([

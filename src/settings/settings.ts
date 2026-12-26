@@ -47,7 +47,19 @@ export const withCalendar = (
   calendar: CalendarSettings,
 ): Settings => ({
   ...settings,
-  calendars: upsert(settings.calendars, calendar),
+  calendars: [...settings.calendars, calendar],
+});
+
+/** Does nothing if the calendar has been removed in the meantime. */
+export const replaceCalendar = (
+  settings: Settings,
+  calendarId: string,
+  calendar: CalendarSettings,
+): Settings => ({
+  ...settings,
+  calendars: settings.calendars.map((existing) =>
+    existing.id === calendarId ? calendar : existing,
+  ),
 });
 
 export const withoutCalendar = (

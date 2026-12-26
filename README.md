@@ -29,6 +29,8 @@ Projektet använder Expo SDK 58. Expo Go i App Store stöder bara den senaste SD
 
 Knuten kan bara läsa kalendern. Den hämtas var 15:e minut och när appen öppnas, men ändringar i Google kan ändå synas med fördröjning. Utan nätverk visas de senast hämtade händelserna, upp till fyra veckor framåt.
 
+Adressen måste börja med `https://` och får inte skicka vidare till en annan adress.
+
 Den som har adressen kan läsa hela kalendern. Om den sprids återställer du den i Google Kalender.
 
 Webbversionen är till för utveckling. Den sparar inget när sidan stängs, och webbläsaren blockerar normalt hämtning från Google.
@@ -49,7 +51,7 @@ Knuten har ingen egen server. Externa kalendrar äger sin data och varje enhet h
 
 Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen.
 
-Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Historik, beskrivningar och deltagare sparas aldrig. Allt om en kalender raderas från Knuten när du tar bort den.
+Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Historik, beskrivningar och deltagare sparas aldrig. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
 
 ## Licens
 

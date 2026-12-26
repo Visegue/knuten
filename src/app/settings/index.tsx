@@ -61,7 +61,7 @@ export default function SettingsScreen() {
           onPress={() => router.push("/settings/member/new")}
         />
       </View>
-      {members.length > 0 && (
+      {(members.length > 0 || calendars.length > 0) && (
         <View>
           <Text accessibilityRole="header" style={styles.heading}>
             Kalendrar
@@ -84,10 +84,12 @@ export default function SettingsScreen() {
               }}
             />
           ))}
-          <TextButton
-            label="Lägg till kalender"
-            onPress={() => router.push("/settings/calendar/new")}
-          />
+          {members.length > 0 && (
+            <TextButton
+              label="Lägg till kalender"
+              onPress={() => router.push("/settings/calendar/new")}
+            />
+          )}
         </View>
       )}
     </SettingsPage>

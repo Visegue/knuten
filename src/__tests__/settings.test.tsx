@@ -1,11 +1,12 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Slot } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
+import { useEffect } from "react";
 import { Text } from "react-native";
 
+import { keepSavedCalendars } from "@/calendar/saved-calendar";
 import { FamilyCalendar } from "@/calendar/family-calendar";
 import {
-  keepOnlyCalendars,
   readCalendar,
   readSettings,
   writeSettings,
@@ -13,10 +14,11 @@ import {
 import {
   calendarsOnlyFor,
   emptySettings,
+  withMember,
   withoutMember,
   type Settings,
 } from "@/settings/settings";
-import { SettingsProvider } from "@/settings/settings-provider";
+import { SettingsProvider, useSettings } from "@/settings/settings-provider";
 import { calendar, event } from "@/test-support/ical-fixtures";
 import FamilyScreen from "../app/index";
 import CalendarSettingsScreen from "../app/settings/calendar/[id]";
@@ -67,7 +69,7 @@ async function renderApp(initialUrl: string, settings: Settings) {
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date(2026, 0, 6, 7, 0) });
-  await keepOnlyCalendars([]);
+  await keepSavedCalendars([]);
   jest
     .spyOn(globalThis, "fetch")
     .mockImplementation(
@@ -170,6 +172,113 @@ it("deletes a calendar's link and saved events after confirmation", async () => 
     "all",
   ]);
   expect(await readCalendar("own")).toBeNull();
+});
+
+/** Makes the next fetch wait until the returned function is called. */
+function holdNextFetch() {
+  let release = () => {};
+  jest.mocked(globalThis.fetch).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve(new Response(calendar()));
+      }),
+  );
+  return () => release();
+}
+
+it("does not bring back a calendar removed while its new link is checked", async () => {
+  await renderApp("/settings/calendar/own", family);
+  const release = holdNextFetch();
+  await fireEvent.changeText(
+    screen.getByLabelText("Byt hemlig adress"),
+    "https://example.com/ny/basic.ics",
+  );
+  await fireEvent.press(screen.getByText("Spara"));
+  await fireEvent.press(screen.getByText("Ta bort kalender"));
+  await fireEvent.press(screen.getByText("Ja, ta bort"));
+  await flush();
+  await act(async () => release());
+
+  expect((await saved()).calendars.map(({ id }) => id)).toEqual([
+    "shared",
+    "all",
+  ]);
+  expect(await readSettings()).not.toContain("example.com/ny");
+});
+
+it("cancels a new calendar when the page is left during the check", async () => {
+  await renderApp("/settings/calendar/new", { ...family, calendars: [] });
+  const release = holdNextFetch();
+  await fireEvent.press(screen.getByLabelText("Hela familjen"));
+  await fireEvent.changeText(screen.getByLabelText("Hemlig adress"), LINK);
+  await fireEvent.press(screen.getByText("Spara"));
+  await fireEvent.press(screen.getByText("‹ Inställningar"));
+  await fireEvent.press(screen.getByText("Lägg till person"));
+  await fireEvent.changeText(screen.getByLabelText("Namn"), "Cia");
+  await fireEvent.press(screen.getByText("Spara"));
+  await flush();
+  await act(async () => release());
+
+  const { members, calendars } = await saved();
+  expect(members.map(({ name }) => name)).toEqual(["Ada", "Bo", "Cia"]);
+  expect(calendars).toEqual([]);
+});
+
+it("applies simultaneous changes one after another", async () => {
+  await writeSettings(JSON.stringify(emptySettings));
+  let save!: ReturnType<typeof useSettings>["save"];
+  function Grab() {
+    const settings = useSettings();
+    useEffect(() => {
+      save = settings.save;
+    }, [settings]);
+    return null;
+  }
+  await render(
+    <SettingsProvider onLoadError={null}>
+      <Grab />
+    </SettingsProvider>,
+  );
+  await flush();
+  await act(async () => {
+    await Promise.all(
+      family.members.map((member) =>
+        save((current) => withMember(current, member)),
+      ),
+    );
+  });
+  expect((await saved()).members).toEqual(family.members);
+});
+
+it("deletes the old events when the link is changed", async () => {
+  await renderApp("/settings/calendar/own", family);
+  expect(await readCalendar("own")).not.toBeNull();
+  await fireEvent.changeText(screen.getByLabelText("Byt hemlig adress"), LINK);
+  await fireEvent.press(screen.getByText("Spara"));
+  await flush();
+
+  const [changed] = (await saved()).calendars;
+  expect(changed).toMatchObject({ name: "Adas", assignedTo: ["a"] });
+  expect(changed.id).not.toBe("own");
+  expect(await readCalendar("own")).toBeNull();
+  expect(await readCalendar(changed.id)).not.toBeNull();
+});
+
+it("changes a person", async () => {
+  await renderApp("/settings/member/a", family);
+  await fireEvent.changeText(screen.getByLabelText("Namn"), "Adina");
+  await fireEvent.press(screen.getByLabelText("Lila"));
+  await fireEvent.press(screen.getByText("Spara"));
+  await flush();
+  expect((await saved()).members).toEqual([
+    { id: "a", name: "Adina", color: "#6F4A8E" },
+    family.members[1],
+  ]);
+});
+
+it("still lists the family's calendar when nobody is left", async () => {
+  await renderApp("/settings", { ...family, members: [] });
+  expect(screen.getByLabelText("Ändra Alla, Hela familjen")).toBeTruthy();
 });
 
 it("removes a person's own calendars but keeps shared ones", () => {

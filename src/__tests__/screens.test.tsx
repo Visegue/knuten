@@ -102,3 +102,18 @@ it("shows saved events and offers a retry when an update fails", async () => {
 
   expect(screen.queryByText("Försök igen")).toBeNull();
 });
+
+it("tells how old saved events are while they are being updated", async () => {
+  await renderApp({
+    loadSaved: async () => ({
+      events,
+      failures: [],
+      savedAt: new Date(2026, 0, 7, 21, 5),
+    }),
+    refresh: () => new Promise(() => {}),
+  });
+  expect(screen.getByText("Simskola")).toBeTruthy();
+  expect(
+    screen.getByText("Uppdaterar… Visar händelser hämtade 7 januari 21:05."),
+  ).toBeTruthy();
+});

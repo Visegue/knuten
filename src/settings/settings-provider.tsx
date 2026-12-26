@@ -8,25 +8,31 @@ import {
   type ReactNode,
 } from "react";
 
-import {
-  keepOnlyCalendars,
-  readSettings,
-  writeSettings,
-} from "./device-storage";
+import { keepSavedCalendars } from "@/calendar/saved-calendar";
+import { readSettings, writeSettings } from "./device-storage";
+import { createQueue } from "./in-order";
 import { emptySettings, type Settings } from "./settings";
 
 type SettingsState = {
   settings: Settings;
-  /** Rejects if the settings could not be saved on the device. */
-  save: (settings: Settings) => Promise<void>;
+  /**
+   * Applies a change to the latest settings and saves them on the device.
+   * Rejects if they could not be saved, or if the change itself throws.
+   */
+  save: (change: (current: Settings) => Settings) => Promise<void>;
 };
 
 const SettingsContext = createContext<SettingsState | null>(null);
 
 const removeUnusedCopies = (settings: Settings) =>
-  keepOnlyCalendars(settings.calendars.map(({ id }) => id)).catch(
+  keepSavedCalendars(settings.calendars.map(({ id }) => id)).catch(
     () => undefined,
   );
+
+async function loadSettings(): Promise<Settings> {
+  const saved = await readSettings();
+  return saved ? (JSON.parse(saved) as Settings) : emptySettings;
+}
 
 type Props = { children: ReactNode; onLoadError: ReactNode };
 
@@ -35,11 +41,12 @@ export function SettingsProvider({ children, onLoadError }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
 
+  const [inOrder] = useState(createQueue);
+
   useEffect(() => {
     const load = async () => {
       try {
-        const saved = await readSettings();
-        const loaded = saved ? (JSON.parse(saved) as Settings) : emptySettings;
+        const loaded = await loadSettings();
         setSettings(loaded);
         await removeUnusedCopies(loaded);
       } catch {
@@ -50,11 +57,16 @@ export function SettingsProvider({ children, onLoadError }: Props) {
     void load();
   }, []);
 
-  const save = useCallback(async (next: Settings) => {
-    await writeSettings(JSON.stringify(next));
-    setSettings(next);
-    await removeUnusedCopies(next);
-  }, []);
+  const save = useCallback(
+    (change: (current: Settings) => Settings) =>
+      inOrder(async () => {
+        const next = change(await loadSettings());
+        await writeSettings(JSON.stringify(next));
+        setSettings(next);
+        await removeUnusedCopies(next);
+      }),
+    [inOrder],
+  );
 
   const value = useMemo(
     () => (settings ? { settings, save } : null),
