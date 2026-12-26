@@ -5,7 +5,8 @@ A family dashboard for a wall-mounted iPad, with a personal view per family memb
 ## Architecture
 
 - `src/domain/`: days, events, family members and Swedish formatting. Pure functions with no React or Expo imports.
-- `src/calendar/`: loading events. Views only depend on the `CalendarSource` interface.
+- `src/calendar/`: loading events. Views only depend on the `CalendarSource` interface. `IcalCalendarSource` reads secret iCal links and saves the coming four weeks for offline use. Save only what the views show, never the fetched file.
+- `src/settings/`: family members and calendars. `device-storage.ts` is the only place that touches the Keychain and files; `device-storage.web.ts` keeps everything in memory. Change settings with `save((current) => next)`, never from an older copy. Write and delete saved events through `src/calendar/saved-calendar.ts`, which refuses calendars that have been removed.
 - `src/components/`, `src/app/`: UI and routes. `CalendarScreen` handles the panel, tablet and phone layouts.
 - `src/theme/`: colours, fonts, spacing and breakpoints.
 
@@ -15,6 +16,8 @@ There is no Knuten server. External services own the data and each device fetche
 
 - This repository is public. Never add secrets, real family names, calendar addresses or personal email addresses, including in tests, screenshots and issues.
 - Store secrets on the device with `expo-secure-store`. Never put them in `EXPO_PUBLIC_*` variables, which are bundled into the app.
+- Calendar links are secrets. Never show a saved link or include one in logs or errors. Throw `CalendarLinkError`, which carries no link.
+- Test with the invented calendars in `src/test-support/ical-fixtures.ts`.
 - The app must run in Expo Go. Before adding a native module, check that Expo Go includes it.
 - Install Expo and React Native packages with `npx expo install <package>` so that versions match the SDK.
 - `ios/` and `android/` are generated. Configure native behaviour in `app.json`.

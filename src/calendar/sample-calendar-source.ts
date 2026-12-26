@@ -135,25 +135,24 @@ function createEvent(
   };
 }
 
-export class SampleCalendarSource implements CalendarSource {
-  async loadEvents(
-    firstDay: DayKey,
-    lastDay: DayKey,
-  ): Promise<CalendarEvent[]> {
-    const events: CalendarEvent[] = [];
-    // Start a day early to include events that run past midnight.
-    for (
-      let day = addDays(firstDay, -1);
-      day <= lastDay;
-      day = addDays(day, 1)
-    ) {
-      const weekday = startOfDay(day).getDay();
-      week.forEach((sample, index) => {
-        if (!sample.weekdays.includes(weekday)) return;
-        const event = createEvent(sample, day, index);
-        if (day >= firstDay || isOnDay(event, firstDay)) events.push(event);
-      });
-    }
-    return events;
+function sampleEvents(firstDay: DayKey, lastDay: DayKey): CalendarEvent[] {
+  const events: CalendarEvent[] = [];
+  // Start a day early to include events that run past midnight.
+  for (let day = addDays(firstDay, -1); day <= lastDay; day = addDays(day, 1)) {
+    const weekday = startOfDay(day).getDay();
+    week.forEach((sample, index) => {
+      if (!sample.weekdays.includes(weekday)) return;
+      const event = createEvent(sample, day, index);
+      if (day >= firstDay || isOnDay(event, firstDay)) events.push(event);
+    });
   }
+  return events;
 }
+
+export const sampleCalendarSource: CalendarSource = {
+  loadSaved: async () => null,
+  refresh: async (firstDay, lastDay) => ({
+    events: sampleEvents(firstDay, lastDay),
+    failures: [],
+  }),
+};
