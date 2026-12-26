@@ -55,13 +55,18 @@ async function readText(response: Response): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
-export async function fetchCalendar(link: string): Promise<string> {
+export async function fetchCalendar(
+  link: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT);
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort();
+  const timer = setTimeout(abort, TIMEOUT);
   let text: string;
   try {
     const response = await fetch(link, {
-      cache: "no-store",
       credentials: "omit",
       // A redirect could send the calendar over an unencrypted connection.
       redirect: "error",
@@ -78,8 +83,9 @@ export async function fetchCalendar(link: string): Promise<string> {
     throw new CalendarLinkError("unreachable");
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
     // Stops the download when the rest of the response is not wanted.
-    controller.abort();
+    abort();
   }
   if (!/^\uFEFF?\s*BEGIN:VCALENDAR/i.test(text.slice(0, 100))) {
     throw new CalendarLinkError("not-a-calendar");

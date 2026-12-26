@@ -60,14 +60,19 @@ export function CalendarProvider({
 
   useEffect(() => {
     let isCurrent = true;
+    let latest: AbortController | null = null;
     const lastDay = addDays(today, UPCOMING_DAYS);
     const refresh = async () => {
-      const snapshot = await source.refresh(today, lastDay);
-      if (isCurrent) setLoaded({ source, snapshot });
+      // A slow older fetch must not replace the result of a newer one.
+      latest?.abort();
+      const { signal } = (latest = new AbortController());
+      const snapshot = await source.refresh(today, lastDay, signal);
+      if (!signal.aborted) setLoaded({ source, snapshot });
     };
     const start = async () => {
       const saved = await source.loadSaved(today, lastDay);
-      if (!isCurrent) return;
+      // Returning to the app can start a refresh before this is done.
+      if (!isCurrent || latest) return;
       if (saved) setLoaded({ source, snapshot: saved });
       await refresh();
     };
@@ -79,6 +84,7 @@ export function CalendarProvider({
     });
     return () => {
       isCurrent = false;
+      latest?.abort();
       clearInterval(timer);
       subscription.remove();
     };

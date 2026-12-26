@@ -35,10 +35,13 @@ export async function saveCalendar(
   id: string,
   ical: string,
   today: DayKey,
+  signal?: AbortSignal,
 ): Promise<UnassignedEvent[]> {
   const events = parseIcal(ical, today, addDays(today, SAVED_DAYS));
   const saved: SavedCalendar = { fetchedAt: new Date(), events };
   await inOrder(async () => {
+    // An aborted fetch has been replaced by a newer one.
+    if (signal?.aborted) return;
     if (currentIds?.has(id)) await writeCalendar(id, JSON.stringify(saved));
   }).catch(() => undefined);
   // A full disk should not hide events that were just fetched.

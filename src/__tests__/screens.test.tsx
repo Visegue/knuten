@@ -1,8 +1,12 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { AppState } from "react-native";
 import { Slot } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 
-import { CalendarProvider } from "@/calendar/calendar-provider";
+import {
+  CalendarProvider,
+  REFRESH_INTERVAL,
+} from "@/calendar/calendar-provider";
 import type {
   CalendarSnapshot,
   CalendarSource,
@@ -56,6 +60,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 0, 8, 17, 0) });
 });
 afterEach(() => {
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -116,4 +121,51 @@ it("tells how old saved events are while they are being updated", async () => {
   expect(
     screen.getByText("Uppdaterar… Visar händelser hämtade 7 januari 21:05."),
   ).toBeTruthy();
+});
+
+/** Lets a test return to the app, and answer each refresh when it wants to. */
+async function renderWithHeldRefreshes() {
+  const listen = jest.spyOn(AppState, "addEventListener");
+  const answers: ((title: string) => Promise<void>)[] = [];
+  const signals: AbortSignal[] = [];
+  await renderApp({
+    loadSaved: async () => null,
+    refresh: (_first, _last, signal) =>
+      new Promise((resolve) => {
+        signals.push(signal!);
+        answers.push((title) =>
+          act(async () =>
+            resolve({ events: [{ ...events[0], title }], failures: [] }),
+          ),
+        );
+      }),
+  });
+  const resume = () =>
+    act(async () => {
+      for (const [type, listener] of listen.mock.calls) {
+        if (type === "change") listener("active");
+      }
+    });
+  return { answers, signals, resume };
+}
+
+it("updates every 15 minutes and when returning to the app", async () => {
+  const { answers, resume } = await renderWithHeldRefreshes();
+  expect(answers).toHaveLength(1);
+  await act(async () => jest.advanceTimersByTime(REFRESH_INTERVAL));
+  expect(answers).toHaveLength(2);
+  await resume();
+  expect(answers).toHaveLength(3);
+  await answers[2]("Nytt");
+  expect(screen.getByText("Nytt")).toBeTruthy();
+});
+
+it("ignores an older update that finishes after a newer one", async () => {
+  const { answers, signals, resume } = await renderWithHeldRefreshes();
+  await resume();
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
+  await answers[1]("Nytt");
+  await answers[0]("Gammalt");
+  expect(screen.getByText("Nytt")).toBeTruthy();
+  expect(screen.queryByText("Gammalt")).toBeNull();
 });

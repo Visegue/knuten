@@ -10,6 +10,8 @@ import type { Settings } from "@/settings/settings";
 import { calendar, event } from "@/test-support/ical-fixtures";
 
 jest.mock("@/settings/device-storage", () => ({
+  // Without this, spies would change a copy that nothing else uses.
+  __esModule: true,
   ...jest.requireActual("@/settings/device-storage.web"),
 }));
 
@@ -146,8 +148,29 @@ it("shows fetched events even if they cannot be saved", async () => {
   const { events, failures } = await new IcalCalendarSource(settings).refresh(
     ...range,
   );
+  expect(storage.writeCalendar).toHaveBeenCalled();
   expect(summarize(events)).toEqual(["gemensam: a+b", "egen: a"]);
   expect(failures).toEqual([]);
+});
+
+it("saves nothing from a fetch that has been replaced", async () => {
+  const replaced = new AbortController();
+  // The response arrives just before the fetch is replaced.
+  responses.ada = () => {
+    const response = new Response(calendar(event("gammal", ...time)));
+    const text = response.body!;
+    const reader = text.getReader();
+    jest.spyOn(text, "getReader").mockReturnValue({
+      read: async () => {
+        const part = await reader.read();
+        if (part.done) replaced.abort();
+        return part;
+      },
+    } as unknown as ReturnType<typeof text.getReader>);
+    return response;
+  };
+  await new IcalCalendarSource(settings).refresh(...range, replaced.signal);
+  expect(await storage.readCalendar("ada")).toBeNull();
 });
 
 it("reports a calendar that has never been fetched", async () => {
@@ -186,6 +209,40 @@ describe("links", () => {
         expect.objectContaining({ problem }),
       );
     }
+  });
+
+  /** Like the real fetch, never answers but stops when aborted. */
+  const hang = () =>
+    jest.mocked(fetch).mockImplementation(
+      (_, init) =>
+        new Promise((_resolve, reject) => {
+          init!.signal!.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        }),
+    );
+
+  it("gives up when the server does not answer", async () => {
+    jest.useFakeTimers();
+    try {
+      hang();
+      await Promise.all([
+        expect(fetchCalendar(settings.calendars[0].link)).rejects.toMatchObject(
+          { problem: "unreachable" },
+        ),
+        jest.advanceTimersByTimeAsync(20_000),
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("stops when it is aborted", async () => {
+    hang();
+    const controller = new AbortController();
+    const result = fetchCalendar(settings.calendars[0].link, controller.signal);
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ problem: "unreachable" });
   });
 
   it("refuses redirects and sends no cookies", async () => {

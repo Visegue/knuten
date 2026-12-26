@@ -63,13 +63,22 @@ export class IcalCalendarSource implements CalendarSource {
     };
   }
 
-  async refresh(firstDay: DayKey, lastDay: DayKey): Promise<CalendarSnapshot> {
+  async refresh(
+    firstDay: DayKey,
+    lastDay: DayKey,
+    signal?: AbortSignal,
+  ): Promise<CalendarSnapshot> {
     const failures: CalendarFailure[] = [];
     const calendars = await Promise.all(
       this.settings.calendars.map(async (calendar) => {
         try {
-          const ical = await fetchCalendar(calendar.link);
-          const events = await saveCalendar(calendar.id, ical, firstDay);
+          const ical = await fetchCalendar(calendar.link, signal);
+          const events = await saveCalendar(
+            calendar.id,
+            ical,
+            firstDay,
+            signal,
+          );
           return this.assign(calendar, events, firstDay, lastDay);
         } catch {
           const saved = await readSavedCalendar(calendar.id);

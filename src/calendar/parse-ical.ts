@@ -177,6 +177,37 @@ function parseCalendar(ical: string): ICAL.Component {
   }
 }
 
+/**
+ * Some rules never match a date, such as 30 February, and ical.js then
+ * searches forever. This makes it give up with an error instead.
+ */
+function limitSearch(occurrences: ICAL.RecurExpansion) {
+  // The brackets reach a private field, since ical.js offers no limit itself.
+  for (const iterator of occurrences["ruleIterators"]) {
+    const matches = iterator.check_contracting_rules.bind(iterator);
+    let misses = 0;
+    iterator.check_contracting_rules = () => {
+      const isMatch = matches();
+      misses = isMatch ? 0 : misses + 1;
+      if (misses > MAX_OCCURRENCES) throw new Error("Rule matches no date");
+      return isMatch;
+    };
+  }
+}
+
+/** ical.js moves 29 February to 1 March, but other years should be skipped. */
+function repeatsOnSameDayOfMonth(component: ICAL.Component): boolean {
+  const rules = component.getAllProperties("rrule");
+  const rule = rules[0]?.getFirstValue();
+  return (
+    rules.length === 1 &&
+    !component.hasProperty("rdate") &&
+    rule instanceof ICAL.Recur &&
+    rule.freq === "YEARLY" &&
+    Object.keys(rule.parts).every((part) => part === "BYMONTH")
+  );
+}
+
 /** Every occurrence of one VEVENT that touches the range. */
 function readEvent(
   component: ICAL.Component,
@@ -198,7 +229,9 @@ function readEvent(
 
   const rangeEnd = startOfDay(addDays(lastDay, 1));
   const found: UnassignedEvent[] = [];
+  const isSameDayOfMonth = repeatsOnSameDayOfMonth(component);
   const occurrences = event.iterator(skipAhead(event, firstDay));
+  limitSearch(occurrences);
   for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
     const start = occurrences.next();
     if (!start) break;
@@ -206,6 +239,7 @@ function readEvent(
       ? start.toString() > lastDay
       : start.toJSDate() >= rangeEnd;
     if (isAfterRange) break;
+    if (isSameDayOfMonth && start.day !== event.startDate.day) continue;
     const key = timeKey(start);
     if (isCancelledDate(start) || changed.has(`${event.uid}:${key}`)) continue;
     const end = start.clone();

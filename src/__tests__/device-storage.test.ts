@@ -1,8 +1,16 @@
+import * as SecureStore from "expo-secure-store";
+
 import {
   keepOnlyCalendars,
   readCalendar,
   writeCalendar,
+  writeSettings,
 } from "@/settings/device-storage";
+
+jest.mock("expo-secure-store", () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: "this device only",
+  setItemAsync: jest.fn(),
+}));
 
 const mockFiles = new Map<string, string>();
 let mockWriteError: Error | null = null;
@@ -45,6 +53,15 @@ jest.mock("expo-file-system", () => {
 beforeEach(() => {
   mockFiles.clear();
   mockWriteError = null;
+});
+
+it("keeps calendar links out of backups", async () => {
+  await writeSettings("{}");
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    expect.any(String),
+    "{}",
+    { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
+  );
 });
 
 it("has written the file when it is done", async () => {

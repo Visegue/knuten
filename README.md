@@ -51,7 +51,7 @@ Knuten har ingen egen server. Externa kalendrar äger sin data och varje enhet h
 
 Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen.
 
-Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Historik, beskrivningar och deltagare sparas aldrig. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
+Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Knuten sparar aldrig historik, beskrivningar eller deltagare. Google förbjuder dessutom iOS att mellanlagra det hämtade svaret, men andra kalendertjänster kan tillåta det. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
 
 ## Licens
 

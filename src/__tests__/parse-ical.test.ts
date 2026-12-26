@@ -109,6 +109,27 @@ it("handles a long run of cancelled dates", () => {
   ]);
 });
 
+it.each(["BYMONTH=2;BYMONTHDAY=30", "INTERVAL=7;BYDAY=TU"])(
+  "does not freeze on a rule that never matches: %s",
+  (rule) => {
+    const ical = calendar(
+      event("omöjlig", "DTSTART:20250106T080000Z", `RRULE:FREQ=DAILY;${rule}`),
+      event("hel", "DTSTART;VALUE=DATE:20260106"),
+    );
+    expect(parse(ical)).toEqual(["hel 2026-01-06 2026-01-06"]);
+  },
+);
+
+it("shows a leap day only in leap years", () => {
+  const ical = calendar(
+    event("Skottdag", "DTSTART;VALUE=DATE:20200229", "RRULE:FREQ=YEARLY"),
+  );
+  expect(parse(ical, "2027-02-20", "2027-03-10")).toEqual([]);
+  expect(parse(ical, "2028-02-20", "2028-03-10")).toEqual([
+    "Skottdag 2028-02-29 2028-02-29",
+  ]);
+});
+
 it("skips a broken event but keeps the others", () => {
   const ical = calendar(
     event("trasig", "DTSTART:20260106T080000Z", "RRULE:FREQ=NONSENSE"),

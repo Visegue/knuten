@@ -26,5 +26,10 @@ export interface CalendarSource {
     firstDay: DayKey,
     lastDay: DayKey,
   ): Promise<CalendarSnapshot | null>;
-  refresh(firstDay: DayKey, lastDay: DayKey): Promise<CalendarSnapshot>;
+  /** An aborted refresh saves nothing, and its result should be ignored. */
+  refresh(
+    firstDay: DayKey,
+    lastDay: DayKey,
+    signal?: AbortSignal,
+  ): Promise<CalendarSnapshot>;
 }
