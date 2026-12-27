@@ -23,18 +23,30 @@ export type AllDayEvent = EventDetails & {
 
 export type CalendarEvent = TimedEvent | AllDayEvent;
 
-export function isOnDay(event: CalendarEvent, day: DayKey): boolean {
+/** An event before it is known whose calendar it came from. */
+export type UnassignedEvent =
+  Omit<TimedEvent, "memberIds"> | Omit<AllDayEvent, "memberIds">;
+
+/** Whether the event touches any day in the inclusive range. */
+export function touchesRange(
+  event: UnassignedEvent,
+  firstDay: DayKey,
+  lastDay: DayKey,
+): boolean {
   if (event.kind === "all-day") {
-    return event.firstDay <= day && day <= event.lastDay;
+    return event.firstDay <= lastDay && firstDay <= event.lastDay;
   }
-  const dayStart = startOfDay(day);
-  const nextDayStart = startOfDay(addDays(day, 1));
+  const rangeStart = startOfDay(firstDay);
+  const rangeEnd = startOfDay(addDays(lastDay, 1));
   // The second start check keeps zero-length events that begin at midnight.
   return (
-    event.start < nextDayStart &&
-    (event.end > dayStart || event.start >= dayStart)
+    event.start < rangeEnd &&
+    (event.end > rangeStart || event.start >= rangeStart)
   );
 }
+
+export const isOnDay = (event: UnassignedEvent, day: DayKey): boolean =>
+  touchesRange(event, day, day);
 
 function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
   if (a.kind !== b.kind) return a.kind === "all-day" ? -1 : 1;

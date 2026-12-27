@@ -1,15 +1,17 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCalendar } from "@/calendar/calendar-provider";
 import { CalendarScreen } from "@/components/calendar-screen";
 import { MemberLink } from "@/components/member-link";
 import { formatDate, formatTime, formatWeekday } from "@/domain/format";
-import { colors, fonts, spacing } from "@/theme/theme";
+import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 
 export default function FamilyScreen() {
   const { now, today, events, family } = useCalendar();
   const { isTablet } = useLayout();
+  const router = useRouter();
 
   return (
     <CalendarScreen
@@ -31,6 +33,16 @@ export default function FamilyScreen() {
               {formatDate(today)}
             </Text>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Inställningar"
+            onPress={() => router.push("/settings")}
+            style={styles.settings}
+          >
+            <View style={styles.settingsLine} />
+            <View style={styles.settingsLine} />
+            <View style={styles.settingsLine} />
+          </Pressable>
         </View>
       }
       renderThreadHeads={(columnWidth) => (
@@ -63,6 +75,15 @@ const styles = StyleSheet.create({
   weekdayLarge: { fontSize: 34 },
   date: { color: colors.inkMuted, fontFamily: fonts.regular, fontSize: 18 },
   dateLarge: { fontSize: 26 },
+  settings: {
+    alignItems: "center",
+    gap: 6,
+    height: touchTarget,
+    justifyContent: "center",
+    marginLeft: "auto",
+    width: touchTarget,
+  },
+  settingsLine: { backgroundColor: colors.ink, height: 3, width: 24 },
   members: { flexDirection: "row", paddingBottom: spacing.sm },
   membersSpaced: { gap: spacing.lg },
 });

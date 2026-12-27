@@ -21,6 +21,12 @@ export function addDays(day: DayKey, amount: number): DayKey {
   return toDayKey(date);
 }
 
+/** Whole days from one day to another, negative when the second is earlier. */
+export function daysBetween(from: DayKey, to: DayKey): number {
+  // Days in UTC always have 24 hours.
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000;
+}
+
 export function dayRange(from: DayKey, count: number): DayKey[] {
   return Array.from({ length: count }, (_, index) => addDays(from, index));
 }

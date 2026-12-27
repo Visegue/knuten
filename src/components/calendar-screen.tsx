@@ -1,13 +1,16 @@
+import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useCalendar } from "@/calendar/calendar-provider";
+import { REFRESH_INTERVAL, useCalendar } from "@/calendar/calendar-provider";
 import { eventsOnDay, type CalendarEvent } from "@/domain/event";
 import type { FamilyMember } from "@/domain/family";
-import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
+import { formatMoment } from "@/domain/format";
+import { colors, fonts, spacing } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 import { DayEvents } from "./day-events";
+import { Notice } from "./notice";
 import { UpcomingDays } from "./upcoming-days";
 
 const TABLET_COLUMN_WIDTH = 76;
@@ -28,7 +31,9 @@ export function CalendarScreen({
   threads,
   renderThreadHeads,
 }: Props) {
-  const { now, today, family, status, reload } = useCalendar();
+  const { now, today, family, failures, savedAt, isSample, isLoading, reload } =
+    useCalendar();
+  const router = useRouter();
   const { isPanel, isTablet } = useLayout();
   const insets = useSafeAreaInsets();
   const columnWidth = isTablet ? TABLET_COLUMN_WIDTH : PHONE_COLUMN_WIDTH;
@@ -36,20 +41,35 @@ export function CalendarScreen({
   const todayContent = (
     <>
       {header}
-      {status === "error" && (
-        <View style={styles.error} accessibilityRole="alert">
-          <Text style={styles.errorText}>Kalendern kunde inte uppdateras.</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={reload}
-            style={styles.retry}
-          >
-            <Text style={styles.retryText}>Försök igen</Text>
-          </Pressable>
-        </View>
+      {isSample && (
+        <Notice
+          text="Det här är exempeldata."
+          action={{
+            label: "Lägg till er familj",
+            onPress: () => router.push("/settings"),
+          }}
+        />
+      )}
+      {savedAt && now.getTime() - savedAt.getTime() > REFRESH_INTERVAL && (
+        <Notice
+          text={`Uppdaterar… Visar händelser hämtade ${formatMoment(savedAt, now)}.`}
+        />
+      )}
+      {failures.length > 0 && (
+        <Notice
+          isProblem
+          text={failures
+            .map(({ calendarName, showingFrom }) =>
+              showingFrom
+                ? `${calendarName} kunde inte uppdateras. Visar händelser hämtade ${formatMoment(showingFrom, now)}.`
+                : `${calendarName} kunde inte hämtas.`,
+            )
+            .join("\n")}
+          action={{ label: "Försök igen", onPress: reload }}
+        />
       )}
       {renderThreadHeads?.(isTablet ? columnWidth : undefined)}
-      {status === "loading" ? (
+      {isLoading ? (
         <Text style={styles.loading}>Hämtar kalendern…</Text>
       ) : (
         <DayEvents
@@ -65,7 +85,7 @@ export function CalendarScreen({
       )}
     </>
   );
-  const upcoming = status !== "loading" && (
+  const upcoming = !isLoading && (
     <UpcomingDays events={events} threads={threads} />
   );
 
@@ -112,24 +132,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 18,
     paddingVertical: spacing.md,
-  },
-  error: {
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: spacing.sm,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-    justifyContent: "space-between",
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.md,
-  },
-  errorText: { color: colors.ink, fontFamily: fonts.medium, fontSize: 17 },
-  retry: { justifyContent: "center", minHeight: touchTarget },
-  retryText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 17,
-    textDecorationLine: "underline",
   },
 });

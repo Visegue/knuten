@@ -5,6 +5,7 @@ export const colors = {
   ink: "#24302A",
   inkMuted: "#5C665F",
   onColor: "#FFFFFF",
+  danger: "#9B2C1F",
 } as const;
 
 export const fonts = {

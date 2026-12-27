@@ -1,4 +1,4 @@
-import { addDays, startOfDay, type DayKey } from "./day";
+import { addDays, startOfDay, toDayKey, type DayKey } from "./day";
 import type { CalendarEvent } from "./event";
 
 const LOCALE = "sv-SE";
@@ -40,4 +40,11 @@ export function formatEventTime(event: CalendarEvent, day: DayKey): string {
     return formatTime(event.start);
   }
   return `${formatTime(event.start)}–${formatTime(event.end)}`;
+}
+
+/** A past moment, with the date left out when it is today. */
+export function formatMoment(date: Date, now: Date): string {
+  const day = toDayKey(date);
+  const time = formatTime(date);
+  return day === toDayKey(now) ? `kl. ${time}` : `${formatDate(day)} ${time}`;
 }
