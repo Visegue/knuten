@@ -30,3 +30,17 @@ There is no Knuten server. External services own the data and each device fetche
 - `pnpm check` passes. It checks for private calendar links and runs formatting, lint, type checking, tests and the web build in parallel.
 - `npx expo-doctor` passes after dependency or `app.json` changes.
 - UI changes are checked in landscape tablet and phone sizes.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for `Visegue/knuten`, written in Swedish. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles, each with a label of the same name. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
