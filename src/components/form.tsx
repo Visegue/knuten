@@ -76,6 +76,31 @@ export function Choice({
   );
 }
 
+type CheckboxProps = {
+  label: string;
+  isChecked: boolean;
+  onPress: () => void;
+};
+
+/** A statement to agree to, rather than an option among others. */
+export function Checkbox({ label, isChecked, onPress }: CheckboxProps) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: isChecked }}
+      aria-checked={isChecked}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={styles.checkbox}
+    >
+      <View style={[styles.box, isChecked && styles.boxChecked]}>
+        {isChecked && <Text style={styles.tick}>✓</Text>}
+      </View>
+      <Text style={styles.checkboxLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function ChoiceList({ children }: { children: ReactNode }) {
   return <View style={styles.choices}>{children}</View>;
 }
@@ -170,6 +195,31 @@ const styles = StyleSheet.create({
   choiceLabel: { color: colors.ink, fontFamily: fonts.regular, fontSize: 17 },
   choiceLabelSelected: { fontFamily: fonts.bold },
   dot: { borderRadius: 10, height: 20, width: 20 },
+  checkbox: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: spacing.md,
+    minHeight: touchTarget,
+  },
+  box: {
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderColor: colors.ink,
+    borderRadius: spacing.xs,
+    borderWidth: 2,
+    height: 28,
+    justifyContent: "center",
+    width: 28,
+  },
+  boxChecked: { backgroundColor: colors.ink },
+  tick: { color: colors.onColor, fontSize: 18, fontWeight: "bold" },
+  checkboxLabel: {
+    color: colors.ink,
+    flexShrink: 1,
+    fontFamily: fonts.medium,
+    fontSize: 17,
+    lineHeight: 23,
+  },
   submit: {
     alignItems: "center",
     alignSelf: "flex-start",

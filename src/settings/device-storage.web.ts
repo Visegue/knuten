@@ -3,6 +3,7 @@
  * Keychain, so nothing is kept after the page is closed.
  */
 let settings: string | null = null;
+let spotify: string | null = null;
 const calendars = new Map<string, string>();
 
 export async function readSettings(): Promise<string | null> {
@@ -11,6 +12,14 @@ export async function readSettings(): Promise<string | null> {
 
 export async function writeSettings(value: string): Promise<void> {
   settings = value;
+}
+
+export async function readSpotify(): Promise<string | null> {
+  return spotify;
+}
+
+export async function writeSpotify(value: string): Promise<void> {
+  spotify = value;
 }
 
 export async function readCalendar(id: string): Promise<string | null> {

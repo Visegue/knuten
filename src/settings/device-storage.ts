@@ -2,6 +2,12 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 const SETTINGS_KEY = "knuten.settings";
+const SPOTIFY_KEY = "knuten.spotify";
+
+/** Keeps secrets out of backups and off other devices. */
+const onlyThisDevice = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
 
 const fileName = (id: string) => `${id}.events.json`;
 const calendarDirectory = () => new Directory(Paths.document, "calendars");
@@ -14,10 +20,16 @@ export async function readSettings(): Promise<string | null> {
 }
 
 export async function writeSettings(value: string): Promise<void> {
-  await SecureStore.setItemAsync(SETTINGS_KEY, value, {
-    // Keeps the links out of backups and off other devices.
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+  await SecureStore.setItemAsync(SETTINGS_KEY, value, onlyThisDevice);
+}
+
+/** The app ID and the login, which gives access to the Spotify account. */
+export async function readSpotify(): Promise<string | null> {
+  return SecureStore.getItemAsync(SPOTIFY_KEY);
+}
+
+export async function writeSpotify(value: string): Promise<void> {
+  await SecureStore.setItemAsync(SPOTIFY_KEY, value, onlyThisDevice);
 }
 
 /** The coming weeks of a calendar, which are too large for the Keychain. */

@@ -2,7 +2,7 @@
 
 En hempanel för familjen. Knuten visar hela familjens dag på en väggfast iPad och ger varje person en egen vy, även i telefonen.
 
-Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Matsedel, Spotify och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
+Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Det går att koppla ett Spotify-konto, men spelaren är inte byggd än. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
 
 ## Kom igång
 
@@ -35,6 +35,17 @@ Den som har adressen kan läsa hela kalendern. Om den sprids återställer du de
 
 Webbversionen är till för utveckling. Den sparar inget när sidan stängs, och webbläsaren blockerar normalt hämtning från Google.
 
+## Koppla Spotify
+
+Varje familj behöver ett eget app-id från Spotify. Den som skapar det behöver Spotify Premium.
+
+1. Öppna [Spotifys sida för utvecklare](https://developer.spotify.com/dashboard) och välj **Create app**.
+2. Ange `Knuten` som namn, en valfri beskrivning och `knuten://spotify` som **Redirect URI**.
+3. Kopiera **Client ID**, öppna Inställningar i Knuten och välj **Koppla ett Spotify-konto**. **Client secret** behövs inte.
+4. Ska någon annans konto användas lägger du till det under **User Management**. Det går att lägga till högst fem.
+
+Samma guide finns i appen. Inloggningen måste göras om var sjätte månad. Spotify-delen är tills vidare bara för enheter som vuxna använder.
+
 ## Kommandon
 
 | Kommando      | Gör                                                |
@@ -52,6 +63,8 @@ Knuten har ingen egen server. Externa kalendrar äger sin data och varje enhet h
 Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen.
 
 Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Knuten sparar aldrig historik, beskrivningar eller deltagare. Google förbjuder dessutom iOS att mellanlagra det hämtade svaret, men andra kalendertjänster kan tillåta det. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
+
+Spotifys app-id och inloggning sparas också i nyckelringen. När du kopplar bort kontot raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det.
 
 ## Licens
 
