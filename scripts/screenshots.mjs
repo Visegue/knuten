@@ -360,6 +360,22 @@ const scenes = [
     shows: "Bo behöver logga in igen",
   },
   {
+    name: "player-large-long-title",
+    spotify: large,
+    answers: {
+      [player]: {
+        json: {
+          ...playing,
+          item: {
+            ...playing.item,
+            name: "Den långa visan om regnet som faller över taken i en liten stad vid havet en söndag i november",
+          },
+        },
+      },
+    },
+    shows: "en söndag i november",
+  },
+  {
     name: "player-playlists-none",
     spotify: large,
     answers: {

@@ -123,6 +123,8 @@ it("shows what is playing and opens the large player, not Spotify", async () => 
   // It leads nowhere from there.
   expect(screen.queryByRole("button", { name: /^Regn på taket/ })).toBeNull();
   expect(screen.getByLabelText(/^Regn på taket\. Molnen/)).toBeTruthy();
+  // Nothing else shows the whole title.
+  expect(screen.getByText("Regn på taket").props.numberOfLines).toBeUndefined();
 });
 
 it.each([

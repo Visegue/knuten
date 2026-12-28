@@ -108,6 +108,9 @@ export function NowPlaying({
   const where = device ? `${activity} på ${device.name}` : activity;
   const artworkStyle = isTablet ? styles.artworkLarge : styles.artwork;
 
+  // The large player has room to scroll, so everything can be read there.
+  const lines = enlarge ? 2 : undefined;
+
   const cover = artwork && (
     <Artwork
       // The old artwork would otherwise stay until the new one has loaded.
@@ -123,7 +126,7 @@ export function NowPlaying({
     <>
       <Text
         maxFontSizeMultiplier={LARGEST_TEXT}
-        numberOfLines={2}
+        numberOfLines={lines}
         style={[styles.title, isTablet && styles.titleLarge]}
       >
         {title}
@@ -131,7 +134,7 @@ export function NowPlaying({
       {subtitle && (
         <Text
           maxFontSizeMultiplier={LARGEST_TEXT}
-          numberOfLines={2}
+          numberOfLines={lines}
           style={[styles.subtitle, isTablet && styles.subtitleLarge]}
         >
           {subtitle}
@@ -141,7 +144,7 @@ export function NowPlaying({
         {!isTablet && <SpotifyLogo isIcon />}
         <Text
           maxFontSizeMultiplier={LARGEST_TEXT}
-          numberOfLines={2}
+          numberOfLines={lines}
           style={styles.details}
         >
           {account.name} · {where}
