@@ -33,7 +33,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - The owner of the app ID needs Premium and can add five other accounts by hand, so Knuten connects at most six. An account is recognised by the `id` in `/me`, and logging in to it again replaces the old login.
 - Every request belongs to one account. Changing the active one only changes which requests are made, so its music goes on.
 - The preferred playback device belongs to the panel. All accounts share it, and it is deleted with the account it was chosen for. Controlling playback also requires Premium.
-- [The device list](https://developer.spotify.com/documentation/web-api/reference/get-a-users-available-devices) can miss devices that the Spotify app shows. Devices with `is_restricted` cannot be controlled, and device IDs can change.
+- [The device list](https://developer.spotify.com/documentation/web-api/reference/get-a-users-available-devices) can miss devices that the Spotify app shows. Devices with `is_restricted` cannot be controlled, and device IDs can change. A phone or tablet is only listed while Spotify is awake on it, so Knuten fetches the list again every 30 seconds while it is shown.
 - The home soundbar (`Speaker`) and a computer (`Computer`) can be controlled from the iPad. The [test report](https://github.com/Visegue/knuten/issues/3#issuecomment-8130123456) lists what was tested, and #12 what remains.
 
 ## The access code
@@ -66,7 +66,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 ## Playlists
 
 - [`/me/playlists`](https://developer.spotify.com/documentation/web-api/reference/get-a-list-of-current-users-playlists) gives the ones the account has made or saved. Knuten asks for 20 at a time and shows one page at a time, since more than 20 may not be shown together. Collaborative playlists need the scope `playlist-read-collaborative`, which only logins made from this version have.
-- Playing with a `context_uri` starts the playlist where the account plays. Spotify answers `404` both when no device is active and when the playlist is gone. Knuten then looks for an active device to tell which it was, and never moves music that plays. When a device was named, it looks for that device instead.
+- Playing with a `context_uri` starts the playlist where the account plays. Spotify answers `404` both when no device is active and when the playlist is gone. Knuten then looks for an active device to tell which it was, and never moves music that plays. When a device was named, Knuten blames the device, since the playlist has already been looked for and a device can be listed although it is asleep.
 - Spotify can also accept a playlist that is gone, and then the music stops. Knuten therefore looks for the playlist in `/me/playlists` before starting it, first where it was last seen. If that fails or takes more than three seconds, it starts the playlist anyway.
 
 ## Showing content

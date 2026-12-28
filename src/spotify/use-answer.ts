@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { Step } from "@/diagnostics/log-entry";
 import { reportError } from "@/diagnostics/report-error";
+import { needsAction } from "./follow-playback";
 import { SpotifyError } from "./spotify-login";
 import { useWhileShown } from "./use-while-shown";
 
@@ -20,10 +21,12 @@ const initial = { answer: null, isLoading: true, error: null };
 /**
  * Asks Spotify for something each time the calling view is shown, and forgets
  * it afterwards. Starts over when `fetchAnswer` changes, so keep it stable.
+ * Asks again every `interval` milliseconds if there is one.
  */
 export function useAnswer<Answer>(
   fetchAnswer: (signal: AbortSignal) => Promise<Answer>,
   step: Step,
+  interval?: number,
 ) {
   const [shown, setShown] = useState<{
     owner: unknown;
@@ -35,7 +38,11 @@ export function useAnswer<Answer>(
       setShown({ owner: fetchAnswer, state });
     let latest: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout>;
-    const load = async () => {
+    const schedule = (delay: number, action: () => void) => {
+      timer = setTimeout(action, Math.min(Math.max(delay, 0), LONGEST_TIMER));
+    };
+    /** `isQuiet` when nobody has asked, so what is shown stays if it fails. */
+    const load = async (isQuiet = false) => {
       latest?.abort();
       clearTimeout(timer);
       const { signal } = (latest = new AbortController());
@@ -48,19 +55,23 @@ export function useAnswer<Answer>(
         const answer = await fetchAnswer(signal);
         if (signal.aborted) return;
         setState({ answer, isLoading: false, error: null });
+        if (interval) schedule(interval, () => void load(true));
       } catch (caught) {
         reportError(caught, { area: "player", step });
         if (signal.aborted) return;
         const error =
           caught instanceof SpotifyError ? caught : new SpotifyError("failed");
-        setState({ answer: null, isLoading: false, error });
-        if (error.retryAt) {
-          const delay = error.retryAt.getTime() - Date.now();
-          timer = setTimeout(
-            () => void load(),
-            Math.min(Math.max(delay, 0), LONGEST_TIMER),
-          );
-        }
+        setShown(({ state: { answer } }) => ({
+          owner: fetchAnswer,
+          state:
+            isQuiet && answer
+              ? { answer, isLoading: false, error: null }
+              : { answer: null, isLoading: false, error },
+        }));
+        if (needsAction.includes(error.problem)) return;
+        const { retryAt } = error;
+        const delay = retryAt ? retryAt.getTime() - Date.now() : interval;
+        if (delay !== undefined) schedule(delay, () => void load(isQuiet));
       }
     };
     return {
@@ -75,7 +86,7 @@ export function useAnswer<Answer>(
         setState(initial);
       },
     };
-  }, [fetchAnswer, step]);
+  }, [fetchAnswer, step, interval]);
   useWhileShown(loader);
 
   const refresh = useCallback(() => void loader.load(), [loader]);

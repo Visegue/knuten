@@ -271,11 +271,31 @@ describe("a playlist", () => {
     expect(screen.getByText(/^Köket är inte tillgänglig/)).toBeTruthy();
     expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
     expect(screen.queryByText("Köket")).toBeNull();
-    // This one is there, so it can also be the playlist.
+    // It can be asleep, although Spotify lists it.
     await choose("Vardagsrummet");
-    expect(screen.getByText(/^Regnigt gick inte att starta/)).toBeTruthy();
+    expect(screen.getByText(/^Vardagsrummet är inte tillgänglig/)).toBeTruthy();
     expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
   });
+
+  it.each([false, true])(
+    "helps with a tablet that is listed but asleep, preferred: %s",
+    async (isPreferred) => {
+      const tablet = { id: "tablet", name: "Surfplattan", type: "Tablet" };
+      if (isPreferred) {
+        const { id, name } = tablet;
+        await start({ preferredDevice: { id, name, kind: "tablet" } });
+      }
+      answers.player = nothing;
+      answers.play = refuse(404);
+      answers.devices = { body: { devices: [tablet] } };
+      await renderApp();
+      await choose("Regnigt");
+      if (!isPreferred) await choose("Surfplattan");
+      expect(screen.getByText(/Öppna Spotify på den/)).toBeTruthy();
+      expect(button("Öppna Spotify här")).toBeEnabled();
+      expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    },
+  );
 
   it("asks for a device when the preferred one goes", async () => {
     await start({ preferredDevice });
@@ -294,6 +314,22 @@ describe("a playlist", () => {
     await choose("Regnigt");
     expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
     expect(row("Köket")).toBeEnabled();
+  });
+
+  it("still waits after a visit to Spotify, which can wake a device", async () => {
+    const changeAppState = fakeAppState();
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: [] } };
+    await renderApp();
+    await choose("Regnigt");
+    await changeAppState("background");
+    answers.devices = { body: { devices: inactive } };
+    answers.play = nothing;
+    await changeAppState("active");
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    await choose("Köket");
+    expect(starts().at(-1)).toEqual(["spotify:playlist:regn", "koket"]);
   });
 
   it("stops waiting for a device when nobody is there", async () => {

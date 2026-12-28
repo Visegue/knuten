@@ -18,6 +18,9 @@ import {
 import { describeKind, describeProblem } from "./player-texts";
 import { TextButton } from "./text-button";
 
+/** Devices come and go, and iOS puts Spotify to sleep after a while. */
+const REFRESH_INTERVAL = 30_000;
+
 function DeviceRow({
   device,
   status,
@@ -115,7 +118,7 @@ export function DeviceList({
     isLoading,
     error,
     refresh,
-  } = useAnswer(fetchDevices, "fetch-devices");
+  } = useAnswer(fetchDevices, "fetch-devices", REFRESH_INTERVAL);
   const [isAppMissing, setIsAppMissing] = useState(false);
   const [isUnsaved, setIsUnsaved] = useState(false);
 

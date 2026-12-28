@@ -4,11 +4,29 @@ import type { PlaybackDevice } from "@/spotify/devices";
 import type { SpotifyProblem } from "@/spotify/spotify-login";
 import type { IconName } from "./text-button";
 
+/** What kind of device was missing, if one was. */
+export function goneKind(
+  { problem, command }: Refusal,
+  preferred: Pick<PlaybackDevice, "kind"> | null,
+): string | null {
+  if (problem !== "device-gone") return null;
+  const device = command && "device" in command ? command.device : undefined;
+  return (device ?? preferred)?.kind ?? null;
+}
+
+export const isHandheld = (kind: string | null) =>
+  kind === "smartphone" || kind === "tablet";
+/** Whether somebody can open Spotify on it. A speaker only has to be on. */
+const runsSpotify = (kind: string | null) =>
+  isHandheld(kind) || kind === "computer";
+
 /** Why a command did nothing, or why the music cannot be controlled. */
 export function describeRefusal(
-  { problem, command }: Refusal,
+  refusal: Refusal,
   current: string | null,
+  preferred: Pick<PlaybackDevice, "kind"> | null,
 ): string {
+  const { problem, command } = refusal;
   const device =
     command && "device" in command ? command.device?.name : undefined;
   switch (problem) {
@@ -16,8 +34,13 @@ export function describeRefusal(
       return "Kontot behöver Spotify Premium för att styra musiken här.";
     case "no-device":
       return "Ingen uppspelningsenhet är aktiv. Välj en enhet eller starta musiken i Spotify.";
-    case "device-gone":
-      return `${device ?? "Den förvalda enheten"} är inte tillgänglig just nu. Välj en annan enhet.`;
+    case "device-gone": {
+      const kind = goneKind(refusal, preferred);
+      const advice = runsSpotify(kind)
+        ? "Öppna Spotify på den"
+        : "Kontrollera att den är på";
+      return `${device ?? "Den förvalda enheten"} är inte tillgänglig just nu. ${advice}, eller välj en annan enhet.`;
+    }
     case "not-controllable":
       return `${device ?? current ?? "Uppspelningsenheten"} går inte att styra från Knuten.`;
     case "playlist-gone":
