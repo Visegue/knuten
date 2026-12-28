@@ -142,9 +142,15 @@ export function createFollower(
       // Also when nobody waits for the answer any more.
       reportError(caught, { area: "player", step: "fetch-playback" });
       if (signal.aborted) return;
-      failures += 1;
       const { problem, retryAt = null } =
         caught instanceof SpotifyError ? caught : new SpotifyError("failed");
+      const nextDelay = SETTLING[attempt];
+      // Until an answer arrives, what is shown is only what was asked for.
+      if (nextDelay && !retryAt && !needsAction.includes(problem)) {
+        schedule(nextDelay, () => void read(attempt + 1));
+        return;
+      }
+      failures += 1;
       delay = Math.max(
         Math.min(PLAYING_INTERVAL * 2 ** (failures - 1), LONGEST_RETRY),
         retryAt ? retryAt.getTime() - Date.now() : 0,
@@ -172,8 +178,9 @@ export function createFollower(
   };
 
   /** Shows what is really playing after a command that failed. */
-  const recover = async (caught: unknown) => {
+  const recover = async (caught: unknown, command: Command) => {
     const wanted = expected;
+    const hasDroppedSkip = waiting.some((other) => !isToggle(other));
     waiting = [];
     expected = {};
     sent = null;
@@ -186,10 +193,13 @@ export function createFollower(
     if (view.state.status === "problem") return;
     const { problem } =
       caught instanceof SpotifyError ? caught : new SpotifyError("failed");
+    // An earlier command may not show in the answer yet.
+    if (failures === 0) schedule(SETTLING[2], () => void read());
     // Pressing play is refused when the music already plays.
     const isDone =
       problem === "refused" &&
-      wanted.otherThan === undefined &&
+      isToggle(command) &&
+      !hasDroppedSkip &&
       wanted.isPlaying === (known?.isPlaying ?? false);
     if (!isDone) explain(problem);
   };
@@ -198,8 +208,9 @@ export function createFollower(
     if (isSending) return;
     isSending = true;
     const current = run;
+    let next: Command | undefined;
     try {
-      for (let next = waiting.shift(); next; next = waiting.shift()) {
+      while ((next = waiting.shift())) {
         // Spotify does not promise to keep the order of commands sent together.
         // oxlint-disable-next-line no-await-in-loop
         if (next !== sent) await sendCommand(next);
@@ -212,7 +223,7 @@ export function createFollower(
       reportError(caught, { area: "player", step: "control-playback" });
       if (run !== current) return;
       isSending = false;
-      await recover(caught);
+      if (next) await recover(caught, next);
     }
   };
 
@@ -259,7 +270,7 @@ export function createFollower(
         waiting.push(command);
         // Skipping can also start music that is paused.
         expected = {
-          otherThan: expected.otherThan ?? playback,
+          otherThan: playback,
           skips: (expected.skips ?? 0) + 1,
         };
         update({ refusal: null });

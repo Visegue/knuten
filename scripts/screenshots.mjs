@@ -204,6 +204,16 @@ const scenes = [
     shows: "behöver Spotify Premium",
   },
   {
+    name: "player-no-device",
+    answers: {
+      [player]: { json: { ...playing, is_playing: false } },
+      [`${player}/play`]: { status: 404, json: {} },
+    },
+    answersAfterPress: { [player]: { status: 204 } },
+    pressLabel: "Spela",
+    shows: "Ingen uppspelningsenhet är aktiv",
+  },
+  {
     name: "player-not-controllable",
     answers: {
       [player]: {
@@ -285,6 +295,7 @@ async function photograph(browser, origin, scene, size) {
   });
   try {
     const page = await context.newPage();
+    let isPressed = false;
     page.on("pageerror", (error) => problems.push(error.message));
     await page.clock.setFixedTime(now);
     await page.addInitScript(
@@ -298,7 +309,11 @@ async function photograph(browser, origin, scene, size) {
       async (route) => {
         const { host, pathname } = new URL(route.request().url());
         const address = host + pathname;
-        const answer = { ...usualAnswers, ...scene.answers }[address];
+        const answer = {
+          ...usualAnswers,
+          ...scene.answers,
+          ...(isPressed && scene.answersAfterPress),
+        }[address];
         if (answer === undefined) problems.push(`no answer for ${address}`);
         if (!answer) return route.abort();
         return route.fulfill({
@@ -312,8 +327,13 @@ async function photograph(browser, origin, scene, size) {
       },
     );
     await page.goto(origin + scene.path);
+    if (scene.answersAfterPress) {
+      await page.getByLabel(scene.pressLabel, { exact: true }).waitFor();
+    }
+    isPressed = true;
     if (scene.press) await page.getByText(scene.press).click();
-    if (scene.pressLabel) await page.getByLabel(scene.pressLabel).click();
+    if (scene.pressLabel)
+      await page.getByLabel(scene.pressLabel, { exact: true }).click();
     await page.getByText(scene.shows).first().waitFor({ timeout: 15_000 });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("networkidle");

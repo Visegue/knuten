@@ -10,6 +10,7 @@ import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { parsePlayback } from "@/spotify/playback";
 import { SpotifyProvider, useSpotify } from "@/spotify/spotify-provider";
 import { IDLE_INTERVAL, PLAYING_INTERVAL } from "@/spotify/follow-playback";
+import { fakeAppState } from "@/test-support/app-state";
 import {
   answers,
   APP_ID,
@@ -84,23 +85,13 @@ const wait = async (time: number) => {
 };
 const showsTrack = () => screen.queryByText("Regn på taket") !== null;
 
-let changeAppState: (state: string) => Promise<void>;
+let changeAppState: ReturnType<typeof fakeAppState>;
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date(2026, 0, 8, 17, 0) });
   await writeSpotify(JSON.stringify(connected));
   fakeSpotify();
-  const listen = jest.spyOn(AppState, "addEventListener");
-  changeAppState = async (state) => {
-    await act(async () => {
-      for (const [index, [type, listener]] of listen.mock.calls.entries()) {
-        const { remove } = listen.mock.results[index]!.value;
-        const isRemoved = jest.isMockFunction(remove) && remove.mock.calls[0];
-        if (type === "change" && !isRemoved) listener(state as "active");
-      }
-    });
-    await flush();
-  };
+  changeAppState = fakeAppState();
 });
 afterEach(() => {
   jest.restoreAllMocks();

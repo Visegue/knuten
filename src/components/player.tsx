@@ -198,7 +198,7 @@ function Message({
 /** Why a command did nothing, or why the music cannot be controlled. */
 function describeRefusal(
   problem: SpotifyProblem,
-  { device }: Playback,
+  device: string | null,
 ): string {
   switch (problem) {
     case "no-premium":
@@ -209,6 +209,8 @@ function describeRefusal(
       return `${device ?? "Uppspelningsenheten"} går inte att styra från Knuten.`;
     case "unreachable":
       return "Spotify gick inte att nå. Kontrollera internetanslutningen.";
+    case "busy":
+      return "Spotify tar inte emot fler anrop just nu. Vänta en stund.";
     case "server-error":
       return "Spotify har problem just nu. Försök igen.";
     default:
@@ -307,13 +309,13 @@ function MiniPlayer({
 
   return (
     <>
-      {playback && problem && (
+      {problem && (
         <Text
           accessibilityRole="alert"
           maxFontSizeMultiplier={LARGEST_TEXT}
           style={styles.refusal}
         >
-          {describeRefusal(problem, playback)}
+          {describeRefusal(problem, playback?.device ?? null)}
         </Text>
       )}
       <View style={styles.row}>
