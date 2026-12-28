@@ -202,6 +202,28 @@ it("keeps a new refresh token that could not be saved", async () => {
   expect(saved.account.refreshToken).toBe("nyast");
 });
 
+it("keeps a new refresh token when the size is being saved meanwhile", async () => {
+  const storage = jest.requireMock("@/settings/device-storage");
+  const write = storage.writeSpotify;
+  let finishWriting = () => {};
+  jest.spyOn(storage, "writeSpotify").mockImplementationOnce(async (value) => {
+    await new Promise<void>((resolve) => {
+      finishWriting = resolve;
+    });
+    await write(value);
+  });
+  const release = holdBack("/token");
+  await renderApp();
+  await press("Dölj");
+  await release();
+  await act(async () => finishWriting());
+  await flush();
+  expect(JSON.parse((await readSpotify())!)).toMatchObject({
+    playerSize: "hidden",
+    account: { refreshToken: "ny" },
+  });
+});
+
 it("follows the music with one access token", async () => {
   await renderApp();
   answers.player = { body: { ...playing, is_playing: false } };

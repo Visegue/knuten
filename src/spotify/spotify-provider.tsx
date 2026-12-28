@@ -89,7 +89,8 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     inOrder(async () => {
       const next = change(await read());
       await writeSpotify(JSON.stringify(next));
-      unsaved = null;
+      // A change that was already under way may have written the old token.
+      if (next.account?.refreshToken !== unsaved?.replaces) unsaved = null;
       // A chosen size that could not be saved still counts until the app closes.
       show(({ playerSize = next.playerSize }) => ({ ...next, playerSize }));
     });
