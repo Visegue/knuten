@@ -10,7 +10,12 @@ import {
   type PlaybackDevice,
   type PreferredDevice,
 } from "./devices";
-import { requestCommand, requestPlayback, type Command } from "./playback";
+import {
+  requestCommand,
+  requestPlayback,
+  type Command,
+  type PlaylistCommand,
+} from "./playback";
 import { isListed, requestPlaylists } from "./playlists";
 import {
   SpotifyError,
@@ -284,29 +289,6 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
       }
     };
 
-    /**
-     * Spotify can stop the music and still accept a playlist that is gone, so
-     * this has to be found out before.
-     */
-    const checkPlaylist = async (command: Command) => {
-      if (command.type !== "playlist") return;
-      const { uri, position } = command;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), CHECK_TIME);
-      let isGone = false;
-      try {
-        isGone = !(await askSpotify((accessToken) =>
-          isListed(accessToken, uri, position, controller.signal),
-        ));
-      } catch (caught) {
-        // It is probably still there, so it gets the chance to start.
-        reportError(caught, { area: "player", step: "fetch-playlists" });
-      } finally {
-        clearTimeout(timer);
-      }
-      if (isGone) throw new SpotifyError("playlist-gone");
-    };
-
     /** Starts something when Spotify has said that no device is active. */
     const startElsewhere = async (command: Command, refusal: SpotifyError) => {
       const { preferredDevice } = await read();
@@ -344,8 +326,27 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
         ),
       fetchDevices: (signal: AbortSignal) =>
         askSpotify((accessToken) => requestDevices(accessToken, signal)),
+      /**
+       * Spotify can stop the music and still accept a playlist that is gone, so
+       * this has to be found out before. Throws if it is gone.
+       */
+      checkPlaylist: async ({ uri, position }: PlaylistCommand) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), CHECK_TIME);
+        let isGone = false;
+        try {
+          isGone = !(await askSpotify((accessToken) =>
+            isListed(accessToken, uri, position, controller.signal),
+          ));
+        } catch (caught) {
+          // It is probably still there, so it gets the chance to start.
+          reportError(caught, { area: "player", step: "fetch-playlists" });
+        } finally {
+          clearTimeout(timer);
+        }
+        if (isGone) throw new SpotifyError("playlist-gone");
+      },
       sendCommand: async (command: Command) => {
-        await checkPlaylist(command);
         if (command.type === "playlist" && command.device) {
           await startOn(command.device, command);
           return;

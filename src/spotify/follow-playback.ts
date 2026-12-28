@@ -1,5 +1,11 @@
 import { reportError } from "@/diagnostics/report-error";
-import { goBack, positionAt, type Command, type Playback } from "./playback";
+import {
+  goBack,
+  positionAt,
+  type Command,
+  type Playback,
+  type PlaylistCommand,
+} from "./playback";
 import { SpotifyError, type SpotifyProblem } from "./spotify-login";
 
 /** Spotify does not say how often it may be asked, so this is a careful guess. */
@@ -27,8 +33,6 @@ export type Refusal = {
   /** Null when no command was needed to find out. */
   command: Command | null;
 };
-
-type PlaylistCommand = Extract<Command, { type: "playlist" }>;
 
 export type PlayerView = {
   state: PlaybackState;
@@ -158,6 +162,8 @@ const hasChanged = (playback: Playback, before: Playback): boolean =>
 
 type Source = {
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
+  /** Throws if the account no longer has it. */
+  checkPlaylist: (command: PlaylistCommand) => Promise<void>;
   sendCommand: (command: Command) => Promise<void>;
 };
 
@@ -167,7 +173,7 @@ type Source = {
  * as soon as they agree, or when they have had time to.
  */
 export function createFollower(
-  { fetchPlayback, sendCommand }: Source,
+  { fetchPlayback, checkPlaylist, sendCommand }: Source,
   show: (view: PlayerView) => void,
 ) {
   let view = loading;
@@ -287,7 +293,16 @@ export function createFollower(
       expected = {};
       sent = null;
       isSettling = false;
-      delay = nextUpdate(playback);
+      // It can still be on its way.
+      delay = isWaiting ? PLAYING_INTERVAL : nextUpdate(playback);
+      const { refusal } = view;
+      if (
+        refusal?.command?.type === "playlist" &&
+        playback?.isPlaying &&
+        playback.context === refusal.command.uri
+      ) {
+        update({ refusal: null });
+      }
       if (isWaiting && playlist) {
         const error = new SpotifyError("refused");
         reportError(error, { area: "player", step: "control-playback" });
@@ -401,6 +416,27 @@ export function createFollower(
     }
   };
 
+  /** False if the playlist is gone and there is more to do. */
+  const canStart = async (command: PlaylistCommand): Promise<boolean> => {
+    const current = run;
+    try {
+      await checkPlaylist(command);
+      return true;
+    } catch (caught) {
+      if (run !== current) return false;
+      const isReplaced = waiting.some(({ type }) => type === "playlist");
+      if (waiting.length === 0) throw caught;
+      reportError(caught, { area: "player", step: "control-playback" });
+      if (isReplaced) return false;
+      // What was pressed meanwhile is about the music that goes on.
+      if (expected.playlist) {
+        expected = { ...expected, playlist: undefined, otherThan: undefined };
+      }
+      explain({ problem: "playlist-gone", command });
+      return false;
+    }
+  };
+
   const sendAll = async () => {
     if (isSending) return;
     isSending = true;
@@ -408,6 +444,13 @@ export function createFollower(
     let next: Command | undefined;
     try {
       while ((next = waiting.shift())) {
+        // oxlint-disable-next-line no-await-in-loop
+        if (next.type === "playlist" && !(await canStart(next))) {
+          if (run !== current) return;
+          continue;
+        }
+        // Nobody waits for it any more.
+        if (run !== current) return;
         // Spotify does not promise to keep the order of commands sent together.
         // oxlint-disable-next-line no-await-in-loop
         if (next.type !== sent) await trySending(next);

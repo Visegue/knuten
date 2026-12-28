@@ -58,6 +58,8 @@ export type Command =
     }
   | { type: "volume"; device: PlaybackDevice; percent: number };
 
+export type PlaylistCommand = Extract<Command, { type: "playlist" }>;
+
 export const SPOTIFY_HOME = "https://open.spotify.com/";
 
 /** Where to find something in Spotify, or the start page if it has no address. */

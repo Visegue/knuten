@@ -6,6 +6,7 @@ import { errorLog } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { IDLE_INTERVAL } from "@/spotify/follow-playback";
 import { parsePlaylists } from "@/spotify/playlists";
+import { fakeAppState } from "@/test-support/app-state";
 import {
   button,
   commands,
@@ -340,6 +341,20 @@ describe("a playlist", () => {
       expect(button("Pausa")).toBeEnabled();
     });
 
+    it.each([
+      ["Pausa", "PUT pause"],
+      ["Nästa låt", "POST next"],
+    ])("does not stop a press on %s meanwhile", async (label, command) => {
+      await renderApp();
+      answers.playlists = left;
+      const release = holdBack("/playlists");
+      await choose("Fredagsmys");
+      await push(label);
+      await release();
+      expect(commands()).toEqual([command]);
+      expect(screen.getByText(/^Fredagsmys finns inte kvar/)).toBeTruthy();
+    });
+
     it("is looked for everywhere, since it can have moved", async () => {
       const items = Array.from({ length: 50 }, (_, index) =>
         playlist(`${index}`, `Lista ${index}`),
@@ -373,6 +388,17 @@ describe("a playlist", () => {
       answers.playlists = answer;
       await choose("Fredagsmys");
       expect(starts()).toEqual([["spotify:playlist:fredag", null]]);
+    });
+
+    it("is not started when the player has been left meanwhile", async () => {
+      const changeAppState = fakeAppState();
+      await renderApp();
+      const release = holdBack("/playlists");
+      await choose("Fredagsmys");
+      await changeAppState("background");
+      await release();
+      await changeAppState("active");
+      expect(commands()).toEqual([]);
     });
 
     it("starts anyway when the check takes long", async () => {
@@ -416,6 +442,21 @@ describe("a playlist", () => {
       expect(screen.queryByText(failure)).toBeNull();
       await wait(4000);
       expect(screen.getByText(failure)).toBeTruthy();
+    });
+
+    it("is no longer explained when it starts after all", async () => {
+      answers.player = nothing;
+      await renderApp();
+      await choose("Fredagsmys");
+      await settle();
+      await wait(4000);
+      expect(screen.getByText(failure)).toBeTruthy();
+      const context = { uri: "spotify:playlist:fredag" };
+      answers.player = { body: { ...nextTrack, context } };
+      await wait(9999);
+      await wait(1);
+      expect(screen.getByText("Sol i maj")).toBeTruthy();
+      expect(screen.queryByText(failure)).toBeNull();
     });
 
     it.each([
