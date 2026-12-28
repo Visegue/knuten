@@ -87,6 +87,7 @@ function Tabs({ tab, open }: { tab: Tab; open: (tab: Tab) => void }) {
 
 /** The music beside one of the lists, or above it on a phone. */
 export function LargePlayer({
+  accountId,
   view,
   press,
   dismiss,
@@ -98,6 +99,7 @@ export function LargePlayer({
   accounts,
   sizeButtons,
 }: {
+  accountId: string;
   view: PlayerView;
   press: Press;
   dismiss: () => void;
@@ -126,7 +128,12 @@ export function LargePlayer({
     tab === "devices" ? (
       <DeviceList view={view} press={press} dismiss={dismiss} />
     ) : (
-      <PlaylistList view={view} press={press} />
+      <PlaylistList
+        // Another account starts from the first page.
+        key={accountId}
+        view={view}
+        press={press}
+      />
     );
 
   if (!isTablet) {

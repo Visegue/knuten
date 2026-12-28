@@ -233,6 +233,13 @@ const scenes = [
     spotify: JSON.stringify(several),
     shows: "Fler konton",
   },
+  {
+    name: "spotify-login-again",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(several),
+    press: "Logga in igen",
+    shows: "Logga in igen med Bo",
+  },
   { name: "player-mini", shows: "Regn på taket" },
   { name: "player-hidden", press: "Dölj", shows: "Visa spelaren" },
   {

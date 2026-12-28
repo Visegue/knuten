@@ -1,20 +1,30 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { createFollower, loading } from "./follow-playback";
 import { useSpotify } from "./spotify-provider";
 import { useWhileShown } from "./use-while-shown";
 
 /**
- * Follows and controls what the account plays while the calling view is shown.
- * Nothing is fetched or remembered otherwise.
+ * Follows and controls what the active account plays while the calling view is
+ * shown. Nothing is fetched or remembered otherwise.
  */
 export function usePlayback() {
   const { fetchPlayback, sendCommand } = useSpotify();
-  const [view, setView] = useState(loading);
-  const [follower] = useState(() =>
-    createFollower({ fetchPlayback, sendCommand }, setView),
-  );
+  const [shown, setShown] = useState<{
+    owner: object | null;
+    view: typeof loading;
+  }>({ owner: null, view: loading });
+  // These change with the active account, which gets a follower of its own.
+  const follower = useMemo(() => {
+    const created: ReturnType<typeof createFollower> = createFollower(
+      { fetchPlayback, sendCommand },
+      (view) => setShown({ owner: created, view }),
+    );
+    return created;
+  }, [fetchPlayback, sendCommand]);
   useWhileShown(follower);
 
+  // What is left from another account must never be seen, not even at once.
+  const view = shown.owner === follower ? shown.view : loading;
   return { ...view, press: follower.press, dismiss: follower.dismiss };
 }

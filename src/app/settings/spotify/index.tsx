@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   Checkbox,
@@ -83,6 +83,10 @@ function ConnectForm({
       await action();
     } catch (caught) {
       setError(describe(caught));
+      // Somebody else may be the next to try.
+      const isTypo =
+        caught instanceof SpotifyError && caught.problem === "not-an-app-id";
+      if (!isTypo) setHasAccepted(false);
     }
     setIsBusy(false);
   };
@@ -104,22 +108,7 @@ function ConnectForm({
 
   return (
     <>
-      {hasAppId ? (
-        <Section title="App-id">
-          <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
-          {!isBusy && (
-            <RemoveButton
-              label="Ta bort app-id"
-              confirmation={
-                accounts.length > 0
-                  ? `Vill du ta bort app-id:t? Då kopplas ${joinNames(accounts.map(({ name }) => name))} också bort.`
-                  : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
-              }
-              onConfirm={() => void run(removeAppId)}
-            />
-          )}
-        </Section>
-      ) : (
+      {!hasAppId && (
         <Section title="App-id">
           <Paragraph>
             Familjen behöver ett eget app-id från Spotify. Guiden visar hur du
@@ -157,16 +146,36 @@ function ConnectForm({
           onPress={submit}
         />
       </Section>
+      {hasAppId && (
+        <Section title="App-id">
+          <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
+          {!isBusy && (
+            <RemoveButton
+              label="Ta bort app-id"
+              confirmation={
+                accounts.length > 0
+                  ? `Vill du ta bort app-id:t? Då kopplas ${joinNames(accounts.map(({ name }) => name))} också bort.`
+                  : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
+              }
+              onConfirm={() => void run(removeAppId)}
+            />
+          )}
+        </Section>
+      )}
     </>
   );
 }
 
 function AccountDetails({
   account,
+  isLoggingIn,
   logInAgain,
+  onRemove,
 }: {
   account: ConnectedAccount;
+  isLoggingIn: boolean;
   logInAgain: () => void;
+  onRemove: () => void;
 }) {
   const { id, name } = account;
   const { checkLogin, disconnect } = useSpotify();
@@ -201,6 +210,7 @@ function AccountDetails({
 
   const remove = async () => {
     setRemoveError(null);
+    onRemove();
     try {
       await disconnect(id);
     } catch {
@@ -220,7 +230,7 @@ function AccountDetails({
       {problem !== null && !needsNewLogin && (
         <TextButton label="Försök igen" onPress={checkAgain} />
       )}
-      {(needsNewLogin || needsLoginSoon(account, now)) && (
+      {!isLoggingIn && (needsNewLogin || needsLoginSoon(account, now)) && (
         <TextButton label="Logga in igen" onPress={logInAgain} />
       )}
       <FormError text={removeError} />
@@ -235,12 +245,13 @@ function AccountDetails({
 
 export default function SpotifySettingsScreen() {
   const { accounts } = useSpotify();
-  const [form, setForm] = useState<"add" | "again" | null>(null);
+  /** Whose login is renewed, by ID, or "add" for another account. */
+  const [form, setForm] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const isFirst = accounts.length === 0;
   const isFull = accounts.length >= MOST_ACCOUNTS;
 
-  const openForm = (next: "add" | "again") => {
+  const openForm = (next: string) => {
     setOutcome(null);
     setForm(next);
   };
@@ -257,12 +268,22 @@ export default function SpotifySettingsScreen() {
       <Notice text="Spotify-delen är tills vidare bara för enheter som vuxna använder. Spotify tillåter inte att barn kommer åt den." />
       {outcome && !isFirst && <Notice text={outcome} />}
       {accounts.map((account) => (
-        <AccountDetails
-          // A new login starts over with a fresh check.
-          key={`${account.id} ${account.loggedInAt}`}
-          account={account}
-          logInAgain={() => openForm("again")}
-        />
+        <Fragment key={account.id}>
+          <AccountDetails
+            // A new login starts over with a fresh check.
+            key={account.loggedInAt}
+            account={account}
+            isLoggingIn={form === account.id}
+            logInAgain={() => openForm(account.id)}
+            onRemove={() => setOutcome(null)}
+          />
+          {form === account.id && (
+            <ConnectForm
+              title={`Logga in igen med ${account.name}`}
+              onConnected={connected}
+            />
+          )}
+        </Fragment>
       ))}
       {!isFirst && (
         <Section title="Fler konton">
@@ -279,15 +300,8 @@ export default function SpotifySettingsScreen() {
           )}
         </Section>
       )}
-      {(isFirst || form) && (
-        <ConnectForm
-          // What was accepted for one login does not count for another.
-          key={form}
-          title={
-            form === "again" && !isFirst ? "Logga in igen" : "Koppla kontot"
-          }
-          onConnected={connected}
-        />
+      {(isFirst || form === "add") && (
+        <ConnectForm title="Koppla kontot" onConnected={connected} />
       )}
       {!isFirst && (
         <Section title="Knutens åtkomst">

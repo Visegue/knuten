@@ -12,14 +12,8 @@ import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { Explanation, LARGEST_TEXT } from "./player-parts";
 import { TextButton } from "./text-button";
 
-/** Tells about logins that end soon, or have ended for accounts not shown. */
-function LoginReminders({
-  accounts,
-  active,
-}: {
-  accounts: ConnectedAccount[];
-  active: ConnectedAccount;
-}) {
+/** Tells about logins that end soon or should have ended. */
+function LoginReminders({ accounts }: { accounts: ConnectedAccount[] }) {
   const router = useRouter();
   const { now } = useCalendar();
   const reminders = accounts.flatMap((account) => {
@@ -28,10 +22,8 @@ function LoginReminders({
     if (end > now) {
       return `${account.name} behöver logga in igen senast ${formatDate(toDayKey(end))}.`;
     }
-    // The player itself tells when the active login has ended.
-    return account.id !== active.id
-      ? `Inloggningen för ${account.name} har gått ut.`
-      : [];
+    // Spotify can let it work for a few more days, so nothing is certain.
+    return `${account.name} behöver logga in igen.`;
   });
   if (reminders.length === 0) return null;
   return (
@@ -102,7 +94,7 @@ export function AccountSwitcher({ active }: { active: ConnectedAccount }) {
           text="Det gick inte att byta konto. Försök igen."
         />
       )}
-      <LoginReminders accounts={accounts} active={active} />
+      <LoginReminders accounts={accounts} />
     </>
   );
 }

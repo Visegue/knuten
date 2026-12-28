@@ -19,22 +19,34 @@ const initial = { answer: null, isLoading: true, error: null };
 
 /**
  * Asks Spotify for something each time the calling view is shown, and forgets
- * it afterwards. Asks again when `fetchAnswer` changes, so keep it stable.
+ * it afterwards. Starts over when `fetchAnswer` changes, so keep it stable.
  */
 export function useAnswer<Answer>(
   fetchAnswer: (signal: AbortSignal) => Promise<Answer>,
   step: Step,
 ) {
-  const [state, setState] = useState<AnswerState<Answer>>(initial);
+  const [shown, setShown] = useState<{
+    owner: unknown;
+    state: AnswerState<Answer>;
+  }>({ owner: null, state: initial });
 
   const loader = useMemo(() => {
+    const setState = (state: AnswerState<Answer>) =>
+      setShown({ owner: fetchAnswer, state });
     let latest: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       latest?.abort();
       clearTimeout(timer);
       const { signal } = (latest = new AbortController());
-      setState(({ answer }) => ({ answer, isLoading: true, error: null }));
+      setShown(({ owner, state }) => ({
+        owner: fetchAnswer,
+        state: {
+          answer: owner === fetchAnswer ? state.answer : null,
+          isLoading: true,
+          error: null,
+        },
+      }));
       try {
         const answer = await fetchAnswer(signal);
         if (signal.aborted) return;
@@ -70,5 +82,7 @@ export function useAnswer<Answer>(
   useWhileShown(loader);
 
   const refresh = useCallback(() => void loader.load(), [loader]);
+  // What is left from another page or account must never be seen.
+  const state = shown.owner === fetchAnswer ? shown.state : initial;
   return { ...state, refresh };
 }

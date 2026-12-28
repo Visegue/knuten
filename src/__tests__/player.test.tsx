@@ -269,7 +269,7 @@ it("tries a new access token once when Spotify refuses the old one", async () =>
   answers.player = { status: 401, body: {} };
   await wait(PLAYING_INTERVAL);
   expect([asked("/token"), asked("/player")]).toEqual([2, 3]);
-  expect(screen.getByText("Inloggningen har gått ut.")).toBeTruthy();
+  expect(screen.getByText("Inloggningen för Ada har gått ut.")).toBeTruthy();
   await wait(10 * IDLE_INTERVAL);
   expect(asked("/player")).toBe(3);
 });
@@ -378,7 +378,7 @@ it("waits an hour when the quota is used up and no time is given", async () => {
 it("tells when the login has ended and leads to a new one", async () => {
   answers.token = { status: 400, body: { error: "invalid_grant" } };
   await renderApp();
-  expect(screen.getByText("Inloggningen har gått ut.")).toBeTruthy();
+  expect(screen.getByText("Inloggningen för Ada har gått ut.")).toBeTruthy();
   await wait(10 * IDLE_INTERVAL);
   expect(requests).toHaveLength(1);
   await press("Logga in igen");

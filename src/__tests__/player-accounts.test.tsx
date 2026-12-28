@@ -116,6 +116,15 @@ it("changes everything that is shown, and nothing that plays", async () => {
   expect(asked.at(-1)).toBe("bo pause");
 });
 
+it("keeps the open list", async () => {
+  await renderApp();
+  await fireEvent.press(screen.getByText("Enheter"));
+  await flush();
+  await show("Bo");
+  expect(button("Förvald enhet: Vardagsrummet")).toBeTruthy();
+  expect(screen.queryByText("Bos lista")).toBeNull();
+});
+
 it("keeps the active account after a restart", async () => {
   await start({ activeId: "bo", playerSize: "mini" });
   await renderApp();
@@ -167,7 +176,7 @@ it("asks for a new login for the active account only", async () => {
   await renderApp();
   await show("Bo");
   await push("Mindre spelare");
-  expect(screen.getByText("Inloggningen har gått ut.")).toBeTruthy();
+  expect(screen.getByText("Inloggningen för Bo har gått ut.")).toBeTruthy();
   expect(screen.getByText("Logga in igen")).toBeTruthy();
   await push("Större spelare");
   await show("Ada");
@@ -199,12 +208,18 @@ describe("a login that ends soon", () => {
     expect(screen.queryByText(/behöver logga in igen/)).toBeNull();
   });
 
-  it("is told about when it has ended for another account", async () => {
-    await start({
-      accounts: [ada, { ...bo, loggedInAt: loggedIn(181) }],
-    });
-    await renderApp();
-    expect(screen.getByText("Inloggningen för Bo har gått ut.")).toBeTruthy();
-    expect(button("Pausa")).toBeEnabled();
-  });
+  it.each(["ada", "bo"])(
+    "is still mentioned after that, for %s",
+    async (id) => {
+      const accounts = [ada!, bo].map((one) =>
+        one.id === id ? { ...one, loggedInAt: loggedIn(181) } : one,
+      );
+      await start({ accounts });
+      await renderApp();
+      expect(
+        screen.getByText(/^(Ada|Bo) behöver logga in igen\.$/),
+      ).toBeTruthy();
+      expect(button("Pausa")).toBeEnabled();
+    },
+  );
 });

@@ -34,8 +34,11 @@ export type Connection = {
   activeId: string | null;
   /** Belongs to the device, so it is kept when the accounts are removed. */
   playerSize?: PlayerSize;
-  /** Comes from Spotify, so it is removed with the last account. */
-  preferredDevice?: PreferredDevice | null;
+  /**
+   * Shared by the accounts. It comes from Spotify, so it is removed with the
+   * account it was chosen for.
+   */
+  preferredDevice?: (PreferredDevice & { accountId: string }) | null;
 };
 
 const noAccounts = {
@@ -52,13 +55,24 @@ type Earlier = Omit<Connection, "accounts" | "activeId"> & {
 
 function parseConnection(saved: string): Connection {
   const connection = JSON.parse(saved) as Connection | Earlier;
-  if (!("account" in connection)) return connection;
-  const { account, ...rest } = connection;
-  return {
-    ...rest,
-    accounts: account ? [account] : [],
-    activeId: account?.id ?? null,
-  };
+  if ("account" in connection) {
+    const { account, preferredDevice, ...rest } = connection;
+    if (!account) return { ...rest, ...noAccounts };
+    const { id } = account;
+    return {
+      ...rest,
+      accounts: [account],
+      activeId: id,
+      preferredDevice: preferredDevice && { ...preferredDevice, accountId: id },
+    };
+  }
+  // The calendar must be shown even if the saved value is damaged.
+  const { appId = null, activeId } = connection;
+  const accounts = Array.isArray(connection.accounts)
+    ? connection.accounts
+    : [];
+  const active = accounts.find(({ id }) => id === activeId) ?? accounts[0];
+  return { ...connection, appId, accounts, activeId: active?.id ?? null };
 }
 
 export async function loadConnection(): Promise<Connection> {
@@ -280,6 +294,16 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
     };
 
     return {
+      setPreferredDevice: (device: PreferredDevice | null) =>
+        save((current) => ({
+          ...current,
+          preferredDevice:
+            device &&
+            accountId &&
+            current.accounts.some(({ id }) => id === accountId)
+              ? { ...device, accountId }
+              : null,
+        })),
       fetchPlayback: (signal: AbortSignal) =>
         askSpotify((accessToken) => requestPlayback(accessToken, signal)),
       fetchPlaylists: (page: number, signal: AbortSignal) =>
@@ -314,11 +338,7 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
       show((current) => ({ ...current, playerSize }));
       await save((current) => ({ ...current, playerSize }));
     },
-    setPreferredDevice: (preferredDevice: PreferredDevice | null) =>
-      save((current) => ({
-        ...current,
-        preferredDevice: current.accounts.length > 0 ? preferredDevice : null,
-      })),
+
     /** Changes nothing about what plays. */
     setActiveAccount: (id: string) =>
       save((current) =>
@@ -367,9 +387,11 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
         const accounts = current.accounts.filter((other) => other.id !== id);
         const [first] = accounts;
         if (!first) return { ...current, ...noAccounts };
-        const { activeId } = current;
+        const { activeId, preferredDevice } = current;
         return {
           ...current,
+          preferredDevice:
+            preferredDevice?.accountId === id ? null : preferredDevice,
           accounts,
           activeId: activeId === id ? first.id : activeId,
         };

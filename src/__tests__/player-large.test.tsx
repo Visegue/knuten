@@ -270,7 +270,10 @@ describe("the preferred device", () => {
   it("is saved, shown and removed", async () => {
     await renderApp();
     await push("Förvald enhet: Vardagsrummet");
-    expect((await saved()).preferredDevice).toEqual(preferredDevice);
+    expect((await saved()).preferredDevice).toEqual({
+      ...preferredDevice,
+      accountId: "ada",
+    });
     expect(screen.getByText("Tv · Förvald")).toBeTruthy();
     expect(button("Förvald enhet: Vardagsrummet")).toBeChecked();
     // Choosing it moves nothing.

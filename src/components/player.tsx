@@ -92,12 +92,16 @@ function Contents({
       return (
         <Message
           isProblem
-          text={describeProblem(
-            problem,
-            retryAt,
-            now,
-            "Det gick inte att hämta vad som spelas.",
-          )}
+          text={
+            problem === "expired"
+              ? `Inloggningen för ${account.name} har gått ut.`
+              : describeProblem(
+                  problem,
+                  retryAt,
+                  now,
+                  "Det gick inte att hämta vad som spelas.",
+                )
+          }
           // Spotify has said when it may be asked again.
           actions={problem === "busy" ? [] : [action]}
         />
@@ -201,6 +205,7 @@ function OpenPlayer({
   if (isLarge) {
     return (
       <LargePlayer
+        accountId={account.id}
         view={view}
         press={press}
         dismiss={dismiss}
@@ -287,8 +292,8 @@ export function Player({ account }: { account: ConnectedAccount }) {
       style={[styles.player, isLarge ? styles.large : styles.mini, edges]}
     >
       <OpenPlayer
-        // Trying again starts over. Nothing may be left from another account.
-        key={`${account.id} ${attempt}`}
+        // Trying again starts over.
+        key={attempt}
         size={playerSize}
         change={change}
         account={account}

@@ -163,6 +163,29 @@ it.each([
   expect(screen.queryByText("Logga in igen") !== null).toBe(isOffered);
 });
 
+it.each(["{}", "[]", '{"appId":null}', '{"appId":null,"accounts":null}'])(
+  "opens although %s is saved",
+  async (value) => {
+    await writeSpotify(value);
+    await renderApp();
+    expect(screen.getByText("Logga in hos Spotify")).toBeTruthy();
+  },
+);
+
+it("asks for a new approval after a failed login", async () => {
+  await writeSpotify(
+    JSON.stringify({ appId: APP_ID, accounts: [], activeId: null }),
+  );
+  await renderApp();
+  answers.token = { status: 500, body: {} };
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  await press("Logga in hos Spotify");
+  expect(screen.getByText(/Läs och godkänn villkoren/)).toBeTruthy();
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+});
+
 describe("another account", () => {
   const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
   const both = {
@@ -247,6 +270,32 @@ describe("another account", () => {
       preferredDevice,
     });
     expect(JSON.stringify(await saved())).not.toMatch(/Ada|gammal/);
+  });
+
+  it.each([
+    ["ada", undefined],
+    ["bo", "koket"],
+  ])("takes along the device chosen for %s only", async (accountId, left) => {
+    await writeSpotify(
+      JSON.stringify({
+        ...both,
+        preferredDevice: { ...preferredDevice, accountId },
+      }),
+    );
+    await renderApp();
+    await press("Koppla bort Ada");
+    await press("Ja, ta bort");
+    expect((await saved()).preferredDevice?.id).toBe(left);
+  });
+
+  it("is no longer said to be connected once it is removed", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    await logInAs("bo", "Bo");
+    expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
+    await press("Koppla bort Bo");
+    await press("Ja, ta bort");
+    expect(screen.queryByText("Bo är kopplat.")).toBeNull();
   });
 
   it("does not change the active one when it is disconnected", async () => {
