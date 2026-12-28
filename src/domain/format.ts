@@ -48,3 +48,29 @@ export function formatMoment(date: Date, now: Date): string {
   const time = formatTime(date);
   return day === toDayKey(now) ? `kl. ${time}` : `${formatDate(day)} ${time}`;
 }
+
+const parts = (seconds: number) => ({
+  hours: Math.floor(seconds / 3600),
+  minutes: Math.floor((seconds % 3600) / 60),
+  rest: seconds % 60,
+});
+
+/** Whole seconds as on a player, such as "3:05" or "1:02:03". */
+export function formatLength(seconds: number): string {
+  const { hours, minutes, rest } = parts(seconds);
+  const end = String(rest).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${end}`
+    : `${minutes}:${end}`;
+}
+
+/** Whole seconds in words, for those who listen. */
+export function describeLength(seconds: number): string {
+  const { hours, minutes, rest } = parts(seconds);
+  const words = [
+    hours > 0 && `${hours} ${hours === 1 ? "timme" : "timmar"}`,
+    minutes > 0 && `${minutes} ${minutes === 1 ? "minut" : "minuter"}`,
+    rest > 0 && `${rest} ${rest === 1 ? "sekund" : "sekunder"}`,
+  ].filter(Boolean);
+  return words.join(" ") || "0 sekunder";
+}

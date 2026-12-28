@@ -35,6 +35,7 @@ import {
   isHandheld,
 } from "./player-texts";
 import { TextButton } from "./text-button";
+import { TimeLine, TrackTime } from "./track-time";
 import { useIdleTimer } from "./use-idle-timer";
 
 /** Large gives the calendar its place back when nobody uses it. */
@@ -215,6 +216,10 @@ function OpenPlayer({
     />
   );
   const controls = playback && <Controls playback={playback} press={press} />;
+  const time = playback && (
+    // A drag must not go on into the next track.
+    <TrackTime key={playback.link} playback={playback} press={press} />
+  );
   const sizeButtons = (
     <View style={[styles.sizeButtons, isLarge && styles.sizeButtonsLarge]}>
       <PlayerButton
@@ -249,7 +254,12 @@ function OpenPlayer({
         openTab={openTab}
         contents={contents}
         notice={notice}
-        controls={controls}
+        controls={
+          <>
+            {time}
+            {controls}
+          </>
+        }
         accounts={<AccountSwitcher active={account} />}
         sizeButtons={sizeButtons}
       />
@@ -257,6 +267,7 @@ function OpenPlayer({
   }
   return (
     <>
+      {playback && <TimeLine playback={playback} />}
       {notice}
       <View style={styles.row}>
         {contents}

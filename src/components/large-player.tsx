@@ -150,7 +150,11 @@ export function LargePlayer({
   }
   return (
     <View style={styles.columns}>
-      <ScrollView style={styles.music} contentContainerStyle={styles.stacked}>
+      <ScrollView
+        style={styles.music}
+        // The accounts at the end should be seen without scrolling.
+        contentContainerStyle={[styles.stacked, styles.dense]}
+      >
         {music}
       </ScrollView>
       <View style={styles.devices}>
@@ -174,6 +178,7 @@ const styles = StyleSheet.create({
   columns: { columnGap: spacing.xl, flex: 1, flexDirection: "row" },
   music: { flex: 1 },
   devices: { flex: 1 },
+  dense: { gap: spacing.sm },
   stacked: { gap: spacing.md, paddingVertical: spacing.sm },
   top: {
     alignItems: "center",
