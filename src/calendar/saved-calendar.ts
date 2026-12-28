@@ -1,5 +1,7 @@
 import { addDays, type DayKey } from "@/domain/day";
 import type { UnassignedEvent } from "@/domain/event";
+import type { CalendarPlace } from "@/diagnostics/log-entry";
+import { reportError, reporting } from "@/diagnostics/report-error";
 import {
   keepOnlyCalendars,
   readCalendar,
@@ -36,13 +38,19 @@ export async function saveCalendar(
   ical: string,
   today: DayKey,
   signal?: AbortSignal,
+  calendar?: CalendarPlace,
 ): Promise<UnassignedEvent[]> {
-  const events = parseIcal(ical, today, addDays(today, SAVED_DAYS));
+  const events = parseIcal(ical, today, addDays(today, SAVED_DAYS), (error) =>
+    reportError(error, { area: "calendar", step: "read-event", calendar }),
+  );
   const saved: SavedCalendar = { fetchedAt: new Date(), events };
   await inOrder(async () => {
     // An aborted fetch has been replaced by a newer one.
     if (signal?.aborted) return;
-    if (currentIds?.has(id)) await writeCalendar(id, JSON.stringify(saved));
+    if (!currentIds?.has(id)) return;
+    await reporting({ area: "storage", step: "write-calendar", calendar }, () =>
+      writeCalendar(id, JSON.stringify(saved)),
+    );
   }).catch(() => undefined);
   // A full disk should not hide events that were just fetched.
   return events;
@@ -50,6 +58,7 @@ export async function saveCalendar(
 
 export async function readSavedCalendar(
   id: string,
+  calendar?: CalendarPlace,
 ): Promise<SavedCalendar | null> {
   try {
     const value = await readCalendar(id);
@@ -67,7 +76,8 @@ export async function readSavedCalendar(
           : event,
       ),
     };
-  } catch {
+  } catch (caught) {
+    reportError(caught, { area: "storage", step: "read-calendar", calendar });
     // A damaged copy is replaced by the next successful fetch.
     return null;
   }

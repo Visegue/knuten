@@ -69,6 +69,8 @@ Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och f
 
 Spotifys app-id och inloggning sparas också i nyckelringen. När du kopplar bort kontot raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det. Knuten sparar aldrig låtdata eller omslag, men det är inte bekräftat att iOS låter bli att mellanlagra Spotifys svar om vad som spelas.
 
+När något oväntat går fel sparar Knuten tekniska uppgifter i en fellogg på enheten: när och var i appen det hände, feltyp, felkoder, funktionsnamn, svarstid och storlek, HTTP-status samt versionerna av Knuten och iOS. Namn, händelser, kalenderadresser, inloggningar och låtar sparas aldrig, och från Spotify sparas bara HTTP-status. Loggen är högst 1 MB, ingår inte i säkerhetskopior och kan raderas av iOS vid platsbrist. Den lämnar bara enheten om du själv kopierar eller delar den under **Inställningar**, **Felsökning**. Där kan du också rensa den.
+
 ## Licens
 
 MIT. Spotifys logotyper i `assets/` tillhör Spotify och omfattas inte av licensen.

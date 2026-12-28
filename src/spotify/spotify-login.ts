@@ -2,6 +2,9 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 
+import { describeError } from "@/diagnostics/describe-error";
+import { KnutenError, type ErrorFacts } from "@/diagnostics/knuten-error";
+
 /** Must match the address registered with Spotify exactly. */
 export const REDIRECT_URI = "knuten://spotify";
 
@@ -43,15 +46,28 @@ export type SpotifyProblem =
   | "ios-only"
   | "failed";
 
+/** Answers that Knuten cannot explain, so the log needs to tell about them. */
+const unexplained: readonly SpotifyProblem[] = ["failed", "server-error"];
+
+/** Spotify's terms only leave room for the status in the log. */
+type SpotifyFacts = Pick<ErrorFacts, "status" | "origin"> & {
+  /** Spotify must not be asked again before this time. */
+  retryAt?: Date;
+};
+
 /** Carries no app ID, token or answer from Spotify, so it is safe to log. */
-export class SpotifyError extends Error {
+export class SpotifyError extends KnutenError<SpotifyProblem> {
+  readonly isExpected: boolean;
+  readonly retryAt: Date | undefined;
+
   constructor(
-    readonly problem: SpotifyProblem,
-    /** Spotify must not be asked again before this time. */
-    readonly retryAt?: Date,
+    problem: SpotifyProblem,
+    { retryAt, status, origin }: SpotifyFacts = {},
   ) {
-    super(`Spotify problem: ${problem}`);
+    super(`Spotify problem: ${problem}`, problem, { status, origin });
     this.name = "SpotifyError";
+    this.isExpected = !unexplained.includes(problem);
+    this.retryAt = retryAt;
   }
 }
 
@@ -105,9 +121,9 @@ async function request(
       body: typeof body === "object" ? (body as Record<string, unknown>) : null,
       retryAfter: response.headers.get("Retry-After"),
     };
-  } catch {
+  } catch (caught) {
     // The original error may contain the request, so it is not passed on.
-    throw new SpotifyError("unreachable");
+    throw new SpotifyError("unreachable", { origin: describeError(caught) });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -122,10 +138,14 @@ function waitingTime({ body, retryAfter }: SpotifyAnswer): number {
 }
 
 export function errorFrom(answer: SpotifyAnswer): SpotifyError {
-  if (answer.status === 429) {
-    return new SpotifyError("busy", new Date(Date.now() + waitingTime(answer)));
+  const { status } = answer;
+  if (status === 429) {
+    const retryAt = new Date(Date.now() + waitingTime(answer));
+    return new SpotifyError("busy", { status, retryAt });
   }
-  return new SpotifyError(answer.status >= 500 ? "server-error" : "failed");
+  return new SpotifyError(status >= 500 ? "server-error" : "failed", {
+    status,
+  });
 }
 
 /** Asks for something that belongs to the person who has logged in. */
@@ -160,10 +180,12 @@ async function requestTokens(
   if (body?.error === "invalid_grant") {
     // During a first login it is the one-time code that was refused.
     const isRenewal = parameters.grant_type === "refresh_token";
-    throw new SpotifyError(isRenewal ? "expired" : "failed");
+    throw new SpotifyError(isRenewal ? "expired" : "failed", { status });
   }
   if (status !== 200) throw errorFrom(answer);
-  if (typeof body?.access_token !== "string") throw new SpotifyError("failed");
+  if (typeof body?.access_token !== "string") {
+    throw new SpotifyError("failed", { status });
+  }
   const lifetime = typeof body.expires_in === "number" ? body.expires_in : 3600;
   return {
     accessToken: body.access_token,
@@ -181,7 +203,9 @@ async function fetchProfile(
   const { status, body } = answer;
   if (status === 403) throw new SpotifyError("not-listed");
   if (status !== 200) throw errorFrom(answer);
-  if (typeof body?.id !== "string") throw new SpotifyError("failed");
+  if (typeof body?.id !== "string") {
+    throw new SpotifyError("failed", { status });
+  }
   const name = body.display_name;
   return {
     id: body.id,
@@ -223,9 +247,9 @@ async function askForCode(appId: string, verifier: string): Promise<string> {
       // The panel is shared, so the browser must not remember who logged in.
       { preferEphemeralSession: true },
     );
-  } catch {
+  } catch (caught) {
     // The original error may contain the address with the app ID.
-    throw new SpotifyError("failed");
+    throw new SpotifyError("failed", { origin: describeError(caught) });
   }
   if (result.type !== "success") throw new SpotifyError("cancelled");
   const answer = new URLSearchParams(

@@ -1,6 +1,5 @@
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking } from "react-native";
 
 import {
   Checkbox,
@@ -10,6 +9,7 @@ import {
   TextField,
 } from "@/components/form";
 import { Notice } from "@/components/notice";
+import { openLink } from "@/components/open-link";
 import { Paragraph, Section } from "@/components/prose";
 import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
@@ -199,9 +199,7 @@ function AccountDetails({ account }: { account: ConnectedAccount }) {
         </Paragraph>
         <TextButton
           label="Öppna mitt konto hos Spotify"
-          onPress={() =>
-            void Linking.openURL(ACCOUNT_PAGE).catch(() => undefined)
-          }
+          onPress={() => openLink(ACCOUNT_PAGE)}
         />
         <FormError text={removeError} />
         <RemoveButton

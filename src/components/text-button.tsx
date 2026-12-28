@@ -1,9 +1,14 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, StyleSheet, Text } from "react-native";
 
-import { colors, fonts, touchTarget } from "@/theme/theme";
+import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
+
+export type IconName = keyof typeof Ionicons.glyphMap;
 
 type Props = {
   label: string;
+  /** Shown before the text, which says the same thing. */
+  icon?: IconName;
   onPress: () => void;
   isDestructive?: boolean;
   isOnDark?: boolean;
@@ -12,6 +17,7 @@ type Props = {
 
 export function TextButton({
   label,
+  icon,
   onPress,
   isDestructive,
   isOnDark,
@@ -20,9 +26,17 @@ export function TextButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
       style={styles.button}
     >
+      {icon && (
+        <Ionicons
+          name={icon}
+          size={22}
+          color={isDestructive ? colors.danger : colors.ink}
+        />
+      )}
       <Text
         maxFontSizeMultiplier={maxFontSizeMultiplier}
         style={[
@@ -39,8 +53,10 @@ export function TextButton({
 
 const styles = StyleSheet.create({
   button: {
+    alignItems: "center",
     alignSelf: "flex-start",
-    justifyContent: "center",
+    flexDirection: "row",
+    gap: spacing.sm,
     minHeight: touchTarget,
   },
   label: {

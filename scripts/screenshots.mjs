@@ -55,9 +55,52 @@ const usualAnswers = {
   "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
+const entry = {
+  area: "player",
+  step: "fetch-playback",
+  page: "/",
+  day: "2026-03-18",
+  first: now.getTime() - 40 * 60_000,
+  last: now.getTime() - 5 * 60_000,
+  count: 12,
+  uptime: 95 * 60_000,
+  version: "0.1.0",
+  system: "iOS 26.2",
+  isDevelopment: false,
+  error: {
+    type: "TypeError",
+    message: "undefined is not a function",
+    stack: [
+      { name: "chooseArtwork", position: "1:812345" },
+      { name: "parsePlayback", position: "1:813456" },
+      { name: "requestPlayback", position: "1:814567" },
+    ],
+  },
+};
+const errorLog = JSON.stringify([
+  entry,
+  {
+    ...entry,
+    area: "calendar",
+    step: "fetch-calendar",
+    calendar: { position: 2, total: 3 },
+    last: now.getTime() - 26 * 60 * 60_000,
+    first: now.getTime() - 26 * 60 * 60_000,
+    day: "2026-03-17",
+    count: 1,
+    error: {
+      type: "CalendarLinkError",
+      problem: "server-error",
+      message: "Calendar link problem: server-error",
+      status: 503,
+      duration: 1400,
+    },
+  },
+]);
+
 /**
  * `shows` is a text that is visible once the scene is ready. `spotify` is the
- * saved connection. An answer of null means that Spotify cannot be reached.
+ * saved connection, and `errorLog` the saved errors. An answer of null means that Spotify cannot be reached.
  * `press` is a text to press first. `isWholePage` is false for scenes that show
  * how much of the screen something takes up.
  */
@@ -103,6 +146,31 @@ const scenes = [
     spotify: connected,
     answers: { "accounts.spotify.com/api/token": null },
     shows: "gick inte att nå",
+  },
+  {
+    name: "troubleshooting-empty",
+    path: "/settings/troubleshooting",
+    shows: "Inga fel är sparade",
+  },
+  {
+    name: "troubleshooting-log",
+    path: "/settings/troubleshooting",
+    errorLog,
+    shows: "Rensa loggen",
+  },
+  {
+    name: "troubleshooting-details",
+    path: "/settings/troubleshooting",
+    errorLog,
+    press: "TypeError: undefined is not a function",
+    shows: "chooseArtwork",
+  },
+  {
+    name: "troubleshooting-crash",
+    path: "/settings/spotify",
+    // A date that cannot be shown makes the page crash.
+    spotify: connected.replace("2026-01-06T07:00:00.000Z", "okänt"),
+    shows: "sidan kan inte visas",
   },
   { name: "player-mini", shows: "Regn på taket" },
   { name: "player-hidden", press: "Dölj", shows: "Visa spelaren" },
@@ -199,9 +267,12 @@ async function photograph(browser, origin, scene, size) {
     const page = await context.newPage();
     page.on("pageerror", (error) => problems.push(error.message));
     await page.clock.setFixedTime(now);
-    await page.addInitScript((spotify) => {
-      globalThis.knutenDemo = { spotify };
-    }, scene.spotify);
+    await page.addInitScript(
+      (demo) => {
+        globalThis.knutenDemo = demo;
+      },
+      { spotify: scene.spotify, errorLog: scene.errorLog },
+    );
     await page.route(
       (url) => url.origin !== origin,
       async (route) => {

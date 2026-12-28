@@ -1,6 +1,7 @@
-import { Image, Linking, StyleSheet } from "react-native";
+import { Image, StyleSheet } from "react-native";
 
 import { CopyField } from "@/components/copy-field";
+import { openLink } from "@/components/open-link";
 import { Paragraph, Section } from "@/components/prose";
 import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
@@ -33,7 +34,7 @@ export default function SpotifyGuideScreen() {
         />
         <TextButton
           label="Öppna sidan här"
-          onPress={() => void Linking.openURL(DASHBOARD).catch(() => undefined)}
+          onPress={() => openLink(DASHBOARD)}
         />
       </Section>
       <Section title="2. Skapa appen">

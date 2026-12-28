@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { AppState } from "react-native";
 
+import { reportError } from "@/diagnostics/report-error";
 import type { Playback } from "./playback";
 import { SpotifyError, type SpotifyProblem } from "./spotify-login";
 import { useSpotify } from "./spotify-provider";
@@ -63,6 +64,8 @@ export function usePlayback(): PlaybackState {
         );
         delay = nextUpdate(playback);
       } catch (caught) {
+        // Also when nobody waits for the answer any more.
+        reportError(caught, { area: "player", step: "fetch-playback" });
         if (signal.aborted) return;
         failures += 1;
         const { problem, retryAt = null } =

@@ -2,9 +2,13 @@ import * as SecureStore from "expo-secure-store";
 
 import {
   keepOnlyCalendars,
+  deleteSharedLog,
   readCalendar,
+  readErrorLog,
   writeCalendar,
+  writeErrorLog,
   writeSettings,
+  writeSharedLog,
   writeSpotify,
 } from "@/settings/device-storage";
 
@@ -19,8 +23,10 @@ let mockWriteError: Error | null = null;
 // Follows expo-file-system 58, where write() and text() are asynchronous.
 jest.mock("expo-file-system", () => {
   class File {
+    readonly directory: unknown;
     readonly name: string;
-    constructor(_directory: unknown, name: string) {
+    constructor(directory: unknown, name: string) {
+      this.directory = directory;
       this.name = name;
     }
     get exists() {
@@ -31,6 +37,16 @@ jest.mock("expo-file-system", () => {
     }
     delete() {
       mockFiles.delete(this.name);
+    }
+    get uri() {
+      return `${this.directory}/${this.name}`;
+    }
+    textSync() {
+      return mockFiles.get(this.name);
+    }
+    writeSync(value: string) {
+      if (mockWriteError) throw mockWriteError;
+      mockFiles.set(this.name, value);
     }
     async text() {
       return mockFiles.get(this.name);
@@ -48,7 +64,7 @@ jest.mock("expo-file-system", () => {
       return [...mockFiles.keys()].map((name) => new File(this, name));
     }
   }
-  return { File, Directory, Paths: { document: "" } };
+  return { File, Directory, Paths: { cache: "/cache", document: "" } };
 });
 
 beforeEach(() => {
@@ -84,4 +100,17 @@ it("deletes other files, including those from older versions", async () => {
   mockFiles.set("a.json", "gammalt format");
   await keepOnlyCalendars(["a"]);
   expect([...mockFiles.keys()]).toEqual(["a.events.json"]);
+});
+
+it("keeps the error log in the cache folder, which is not backed up", () => {
+  expect(readErrorLog()).toBeNull();
+  writeErrorLog("[1]");
+  writeErrorLog("[2]");
+  expect(readErrorLog()).toBe("[2]");
+  const address = writeSharedLog("delad");
+  expect(address).toBe("/cache/knuten-fellogg.txt");
+  expect(mockFiles.get("knuten-fellogg.txt")).toBe("delad");
+  deleteSharedLog();
+  deleteSharedLog();
+  expect([...mockFiles.keys()]).toEqual(["error-log.json"]);
 });

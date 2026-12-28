@@ -17,6 +17,7 @@ import {
   TextField,
 } from "@/components/form";
 import { SettingsPage } from "@/components/settings-page";
+import { reportError } from "@/diagnostics/report-error";
 import {
   createId,
   replaceCalendar,
@@ -26,13 +27,16 @@ import {
 } from "@/settings/settings";
 import { useSettings } from "@/settings/settings-provider";
 
+const UNREACHABLE =
+  "Kalendern gick inte att nå. Kontrollera internetanslutningen. Adresser som skickar vidare till en annan sida stöds inte.";
+
 const problemTexts: Record<CalendarLinkProblem, string> = {
   "not-a-link":
     "Det här är ingen giltig länk. Kopiera hela adressen, som börjar med https://.",
   "not-secure":
     "Länken är inte krypterad. Använd en adress som börjar med https://.",
-  unreachable:
-    "Kalendern gick inte att nå. Kontrollera internetanslutningen. Adresser som skickar vidare till en annan sida stöds inte.",
+  unreachable: UNREACHABLE,
+  "server-error": UNREACHABLE,
   denied:
     "Kalendern nekade åtkomst. Adressen kan ha återställts. Kopiera den på nytt.",
   "too-large": "Kalendern är för stor för att visas i Knuten.",
@@ -100,6 +104,7 @@ export default function CalendarSettingsScreen() {
       });
       router.dismissTo("/settings");
     } catch (caught) {
+      reportError(caught, { area: "calendar", step: "check-calendar-link" });
       setError(
         caught instanceof CalendarLinkError
           ? problemTexts[caught.problem]

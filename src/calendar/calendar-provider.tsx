@@ -12,6 +12,7 @@ import { useNow } from "@/components/use-now";
 import { addDays, toDayKey, type DayKey } from "@/domain/day";
 import type { CalendarEvent } from "@/domain/event";
 import type { FamilyMember } from "@/domain/family";
+import { reportError } from "@/diagnostics/report-error";
 import type {
   CalendarFailure,
   CalendarSnapshot,
@@ -79,11 +80,15 @@ export function CalendarProvider({
       if (saved && !isUpdated) setLoaded({ source, snapshot: saved });
       if (!latest) await refresh();
     };
-    void start();
-    const timer = setInterval(() => void refresh(), REFRESH_INTERVAL);
+    const run = (load: () => Promise<void>) =>
+      void load().catch((caught: unknown) =>
+        reportError(caught, { area: "calendar", step: "load-calendars" }),
+      );
+    run(start);
+    const timer = setInterval(() => run(refresh), REFRESH_INTERVAL);
     // Timers stand still while a phone has the app in the background.
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void refresh();
+      if (state === "active") run(refresh);
     });
     return () => {
       isCurrent = false;

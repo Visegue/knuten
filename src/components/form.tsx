@@ -9,7 +9,7 @@ import {
 } from "react-native";
 
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
-import { TextButton } from "./text-button";
+import { TextButton, type IconName } from "./text-button";
 
 type FieldProps = { label: string; hint?: string; children: ReactNode };
 
@@ -132,17 +132,24 @@ export function FormError({ text }: { text: string | null }) {
 
 type RemoveProps = {
   label: string;
+  icon?: IconName;
   confirmation: string;
   onConfirm: () => void;
 };
 
-export function RemoveButton({ label, confirmation, onConfirm }: RemoveProps) {
+export function RemoveButton({
+  label,
+  icon,
+  confirmation,
+  onConfirm,
+}: RemoveProps) {
   const [isConfirming, setIsConfirming] = useState(false);
 
   if (!isConfirming) {
     return (
       <TextButton
         isDestructive
+        icon={icon}
         label={label}
         onPress={() => setIsConfirming(true)}
       />

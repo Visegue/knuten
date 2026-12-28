@@ -1,4 +1,6 @@
 import type { DayKey } from "@/domain/day";
+import { describeError } from "@/diagnostics/describe-error";
+import { KnutenError, type ErrorFacts } from "@/diagnostics/knuten-error";
 import { parseIcal, readCalendarName } from "./parse-ical";
 
 const TIMEOUT = 20_000;
@@ -9,15 +11,26 @@ export type CalendarLinkProblem =
   | "not-a-link"
   | "not-secure"
   | "unreachable"
+  | "server-error"
   | "denied"
   | "too-large"
   | "not-a-calendar";
 
+/** The person can have mistyped the link, or the network can be gone. */
+const expected: readonly CalendarLinkProblem[] = [
+  "not-a-link",
+  "not-secure",
+  "unreachable",
+];
+
 /** Carries no link, so it is safe to log or show. */
-export class CalendarLinkError extends Error {
-  constructor(readonly problem: CalendarLinkProblem) {
-    super(`Calendar link problem: ${problem}`);
+export class CalendarLinkError extends KnutenError<CalendarLinkProblem> {
+  readonly isExpected: boolean;
+
+  constructor(problem: CalendarLinkProblem, facts?: ErrorFacts) {
+    super(`Calendar link problem: ${problem}`, problem, facts);
     this.name = "CalendarLinkError";
+    this.isExpected = expected.includes(problem);
   }
 }
 
@@ -32,9 +45,12 @@ export function normalizeCalendarLink(input: string): string {
 }
 
 /** Reads the body in parts, so an oversized one is never held in full. */
-async function readText(response: Response): Promise<string> {
+async function readBytes(
+  response: Response,
+  askedAt: number,
+): Promise<Uint8Array> {
   const reader = response.body?.getReader();
-  if (!reader) return "";
+  if (!reader) return new Uint8Array();
   const parts: Uint8Array[] = [];
   let size = 0;
   for (;;) {
@@ -43,7 +59,13 @@ async function readText(response: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_BYTES) throw new CalendarLinkError("too-large");
+    if (size > MAX_BYTES) {
+      throw new CalendarLinkError("too-large", {
+        status: response.status,
+        duration: Date.now() - askedAt,
+        size,
+      });
+    }
     parts.push(value);
   }
   const bytes = new Uint8Array(size);
@@ -52,7 +74,7 @@ async function readText(response: Response): Promise<string> {
     bytes.set(part, offset);
     offset += part.length;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
 export async function fetchCalendar(
@@ -64,7 +86,8 @@ export async function fetchCalendar(
   signal?.addEventListener("abort", abort);
   if (signal?.aborted) abort();
   const timer = setTimeout(abort, TIMEOUT);
-  let text: string;
+  const askedAt = Date.now();
+  let bytes: Uint8Array;
   try {
     const response = await fetch(link, {
       credentials: "omit",
@@ -72,23 +95,34 @@ export async function fetchCalendar(
       redirect: "error",
       signal: controller.signal,
     });
-    if ([401, 403, 404, 410].includes(response.status)) {
-      throw new CalendarLinkError("denied");
+    if (!response.ok) {
+      const { status } = response;
+      const isDenied = [401, 403, 404, 410].includes(status);
+      throw new CalendarLinkError(isDenied ? "denied" : "server-error", {
+        status,
+        duration: Date.now() - askedAt,
+      });
     }
-    if (!response.ok) throw new CalendarLinkError("unreachable");
-    text = await readText(response);
+    bytes = await readBytes(response, askedAt);
   } catch (caught) {
     if (caught instanceof CalendarLinkError) throw caught;
     // The original error may contain the link, so it is not passed on.
-    throw new CalendarLinkError("unreachable");
+    throw new CalendarLinkError("unreachable", {
+      origin: describeError(caught),
+    });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
     // Stops the download when the rest of the response is not wanted.
     abort();
   }
+  const text = new TextDecoder().decode(bytes);
   if (!/^\uFEFF?\s*BEGIN:VCALENDAR/i.test(text.slice(0, 100))) {
-    throw new CalendarLinkError("not-a-calendar");
+    throw new CalendarLinkError("not-a-calendar", {
+      status: 200,
+      duration: Date.now() - askedAt,
+      size: bytes.length,
+    });
   }
   return text;
 }
@@ -102,9 +136,11 @@ export async function checkCalendarLink(
   const ical = await fetchCalendar(link);
   try {
     parseIcal(ical, today, today);
-  } catch {
+  } catch (caught) {
     // The parser's own error can quote private event details.
-    throw new CalendarLinkError("not-a-calendar");
+    throw new CalendarLinkError("not-a-calendar", {
+      origin: describeError(caught),
+    });
   }
   return { link, name: readCalendarName(ical) };
 }
