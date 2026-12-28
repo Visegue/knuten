@@ -1,0 +1,273 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { Linking } from "react-native";
+
+import { errorLog } from "@/diagnostics/report-error";
+import { readSpotify, writeSpotify } from "@/settings/device-storage";
+import { parsePlaylists } from "@/spotify/playlists";
+import {
+  button,
+  commands,
+  paused,
+  push,
+  refuse,
+  renderApp,
+  wait,
+} from "@/test-support/player-app";
+import {
+  answers,
+  connected,
+  fakeSpotify,
+  flush,
+  kitchen,
+  livingRoom,
+  playing,
+  playlist,
+  press,
+  requests,
+} from "@/test-support/spotify";
+
+jest.mock("@/settings/device-storage", () =>
+  jest.requireActual("@/settings/device-storage.web"),
+);
+
+const nothing = { status: 204, body: "" };
+const preferredDevice = {
+  id: "vardagsrummet",
+  name: "Vardagsrummet",
+  kind: "tv",
+};
+const start = (changes: object = {}) =>
+  writeSpotify(
+    JSON.stringify({ ...connected, playerSize: "large", ...changes }),
+  );
+/** The row of a playlist or a device, whatever is said about it. */
+const row = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`^${name}\\.`) });
+const choose = async (name: string) => {
+  await fireEvent.press(row(name));
+  await flush();
+};
+/** What has been started, and where. */
+const starts = () =>
+  requests
+    .filter(({ url }) => new URL(url).pathname.endsWith("/play"))
+    .map(({ url, json }) => [
+      (json as { context_uri: string } | undefined)?.context_uri,
+      new URL(url).searchParams.get("device_id"),
+    ]);
+const pages = () =>
+  requests
+    .filter(({ url }) => url.includes("/playlists"))
+    .map(({ url }) => new URL(url).search);
+const inactive = [
+  { ...kitchen, is_active: false },
+  { ...livingRoom, is_active: false },
+];
+
+beforeEach(async () => {
+  jest.useFakeTimers({ now: new Date(2026, 0, 8, 17, 0) });
+  await start();
+  errorLog.clear();
+  fakeSpotify();
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+describe("the list", () => {
+  it("shows the playlists and opens one in Spotify", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
+    await renderApp();
+    expect(row("Fredagsmys")).toHaveAccessibleName("Fredagsmys. Ada");
+    expect(row("Regnigt")).toBeEnabled();
+    expect(pages()).toEqual(["?limit=20&offset=0"]);
+    await push("Öppna Regnigt i Spotify");
+    expect(openURL).toHaveBeenLastCalledWith(
+      "https://open.spotify.com/playlist/regn",
+    );
+    await press("Se allt i Spotify");
+    expect(openURL).toHaveBeenLastCalledWith("https://open.spotify.com/");
+    expect(commands()).toEqual([]);
+  });
+
+  it("shows one page at a time and keeps none of the others", async () => {
+    const page = (name: string, next: string | null) => ({
+      body: { items: [playlist(name, name)], next, total: 41 },
+    });
+    answers.playlists = page("Första", "https://api.spotify.com/mer");
+    await renderApp();
+    expect(screen.getByText("Sida 1 av 3")).toBeTruthy();
+    expect(button("Föregående sida")).toBeDisabled();
+    answers.playlists = page("Andra", "https://api.spotify.com/mer");
+    await push("Nästa sida");
+    expect(screen.queryByText("Första")).toBeNull();
+    expect(screen.getByText("Andra")).toBeTruthy();
+    answers.playlists = page("Sista", null);
+    await push("Nästa sida");
+    expect(button("Nästa sida")).toBeDisabled();
+    await push("Föregående sida");
+    expect(pages()).toEqual([
+      "?limit=20&offset=0",
+      "?limit=20&offset=20",
+      "?limit=20&offset=40",
+      "?limit=20&offset=20",
+    ]);
+  });
+
+  it("explains an empty list", async () => {
+    answers.playlists = { body: { items: [], next: null, total: 0 } };
+    await renderApp();
+    expect(screen.getByText(/Kontot har inga spellistor/)).toBeTruthy();
+    expect(screen.queryByLabelText("Nästa sida")).toBeNull();
+  });
+
+  it("tells when it cannot be fetched", async () => {
+    await renderApp();
+    const spy = jest.spyOn(globalThis, "fetch");
+    const answer = spy.getMockImplementation()!;
+    spy.mockRejectedValue(new Error("offline"));
+    await press("Uppdatera");
+    expect(screen.getByText(/Spotify gick inte att nå/)).toBeTruthy();
+    expect(screen.queryByText("Fredagsmys")).toBeNull();
+    spy.mockImplementation(answer);
+    await press("Uppdatera");
+    expect(screen.getByText("Fredagsmys")).toBeTruthy();
+  });
+
+  it("is saved nowhere", async () => {
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(await readSpotify()).not.toMatch(/Fredagsmys|spotify:playlist/);
+    expect(JSON.stringify(errorLog.getEntries())).not.toMatch(/Fredagsmys/);
+  });
+
+  it("is read without trusting what Spotify sends", () => {
+    const { playlists, hasMore, total } = parsePlaylists({
+      items: [
+        null,
+        { uri: "https://example.com/", name: "Fel adress" },
+        {
+          uri: "spotify:playlist:1",
+          images: null,
+          external_urls: { spotify: "https://example.com/" },
+        },
+      ],
+      total: "många",
+    });
+    expect(playlists).toEqual([
+      {
+        uri: "spotify:playlist:1",
+        name: "Spellista utan namn",
+        owner: null,
+        artwork: null,
+        link: "https://open.spotify.com/",
+      },
+    ]);
+    expect([hasMore, total]).toEqual([false, null]);
+  });
+});
+
+describe("a playlist", () => {
+  it("starts where the account plays", async () => {
+    await start({ preferredDevice });
+    answers.player = { body: paused };
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(starts()).toEqual([["spotify:playlist:fredag", null]]);
+    expect(row("Fredagsmys")).toHaveAccessibleName(
+      "Fredagsmys. Ada. Spelas nu",
+    );
+    // Spotify still tells about the old track.
+    await wait(300);
+    expect(row("Fredagsmys")).toBeSelected();
+    answers.player = {
+      body: {
+        ...playing,
+        progress_ms: 0,
+        item: { ...playing.item, name: "Sol i maj" },
+        context: { uri: "spotify:playlist:fredag" },
+      },
+    };
+    await wait(700);
+    expect(screen.getByText("Sol i maj")).toBeTruthy();
+    expect(row("Fredagsmys")).toBeSelected();
+  });
+
+  it("starts on the preferred device when nothing plays", async () => {
+    await start({ preferredDevice });
+    answers.player = nothing;
+    answers.play = refuse(404, "NO_ACTIVE_DEVICE");
+    answers.devices = { body: { devices: inactive } };
+    const spy = jest.mocked(globalThis.fetch);
+    const answer = spy.getMockImplementation()!;
+    spy.mockImplementation((input, init) => {
+      if (String(input).includes("device_id=")) answers.play = nothing;
+      return answer(input, init);
+    });
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(starts()).toEqual([
+      ["spotify:playlist:fredag", null],
+      ["spotify:playlist:fredag", "vardagsrummet"],
+    ]);
+  });
+
+  it.each([
+    ["without a preferred device", null],
+    ["when the preferred one is gone", { ...preferredDevice, name: "Borta" }],
+  ])("asks for a device %s, and then starts", async (_, preferred) => {
+    await start({ preferredDevice: preferred && { ...preferred, id: "x" } });
+    answers.player = nothing;
+    answers.play = refuse(404, "NO_ACTIVE_DEVICE");
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    // Also after the notice has gone.
+    await wait(15_000);
+    answers.play = nothing;
+    await choose("Köket");
+    expect(starts().at(-1)).toEqual(["spotify:playlist:regn", "koket"]);
+    // Back to the playlists.
+    expect(row("Regnigt")).toBeTruthy();
+  });
+
+  it("can be given up instead", async () => {
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    await press("Avbryt");
+    expect(row("Regnigt")).toBeTruthy();
+    expect(starts()).toHaveLength(1);
+  });
+
+  it.each([
+    [404, undefined],
+    [403, "UNKNOWN"],
+    [400, undefined],
+  ])("says so when it cannot be started: %i", async (status, reason) => {
+    await start({ preferredDevice });
+    answers.play = refuse(status, reason);
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(
+      screen.getByText(/^Fredagsmys gick inte att starta\. Prova en annan/),
+    ).toBeTruthy();
+    // The music that plays is left alone.
+    expect(starts()).toHaveLength(1);
+    expect(screen.getByText("Regn på taket")).toBeTruthy();
+    expect(row("Fredagsmys")).not.toBeSelected();
+  });
+});
+
+it("is where the mini player leads when nothing plays", async () => {
+  await start({ playerSize: "mini" });
+  answers.player = nothing;
+  await renderApp();
+  expect(pages()).toEqual([]);
+  await press("Välj spellista");
+  expect(row("Fredagsmys")).toBeEnabled();
+});

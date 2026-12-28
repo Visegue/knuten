@@ -22,19 +22,24 @@ export type PlaybackState =
 /** Why a command did nothing. */
 export type Refusal = {
   problem: SpotifyProblem;
-  /** The name of the playback device that was asked for, if one was. */
-  device: string | null;
+  /** Null when no command was needed to find out. */
+  command: Command | null;
 };
+
+type PlaylistCommand = Extract<Command, { type: "playlist" }>;
 
 export type PlayerView = {
   state: PlaybackState;
   /** About the last command, for a short while. */
   refusal: Refusal | null;
+  /** A playlist that waits for somebody to choose where to play it. */
+  unplaced: PlaylistCommand | null;
 };
 
 export const loading: PlayerView = {
   state: { status: "loading" },
   refusal: null,
+  unplaced: null,
 };
 
 /** Asking again does not help until somebody has done something about these. */
@@ -43,6 +48,10 @@ const needsAction: readonly SpotifyProblem[] = [
   "wrong-app-id",
   "not-listed",
 ];
+
+/** Somebody has to choose a playback device before anything can play. */
+export const needsDevice = (problem: SpotifyProblem) =>
+  problem === "no-device" || problem === "device-gone";
 
 function nextUpdate(playback: Playback | null): number {
   if (!playback?.isPlaying) return IDLE_INTERVAL;
@@ -71,6 +80,8 @@ type Expected = {
   volume?: number | undefined;
   /** The volume before it was changed. */
   volumeBefore?: number | null | undefined;
+  /** The playlist that should play. */
+  context?: string | undefined;
   /** Set when tracks have been skipped, with what played before. */
   otherThan?: Playback | undefined;
   skips?: number;
@@ -93,6 +104,13 @@ function foresee(playback: Playback, command: Command): Playback {
         ...playback,
         isPlaying: playback.isPlaying || command.type === "start",
         device: { ...command.device, isActive: true },
+      };
+    case "playlist":
+      return {
+        ...playback,
+        isPlaying: true,
+        context: command.uri,
+        device: command.device ? { ...command.device, isActive: true } : device,
       };
     case "volume":
       return {
@@ -150,7 +168,8 @@ export function createFollower(
   };
 
   const hasCaughtUp = (playback: Playback | null): boolean => {
-    const { isPlaying, otherThan, device, volume, volumeBefore } = expected;
+    const { isPlaying, otherThan, device, volume, volumeBefore, context } =
+      expected;
     if (!playback) return isPlaying === false;
     if (isPlaying !== undefined && isPlaying !== playback.isPlaying) {
       return false;
@@ -163,6 +182,7 @@ export function createFollower(
       // A small step is within the margin before it has been taken.
       if (actual === volumeBefore && actual !== volume) return false;
     }
+    if (context !== undefined && context !== playback.context) return false;
     if (!otherThan) return true;
     return (
       playback.link !== otherThan.link ||
@@ -270,8 +290,10 @@ export function createFollower(
       const isDone =
         canBeDone && wanted.isPlaying === (known?.isPlaying ?? false);
       if (isDone) return;
-      const isForDevice = command.type === "move" || command.type === "start";
-      explain({ problem, device: isForDevice ? command.device.name : null });
+      explain({ problem, command });
+      if (command.type === "playlist" && needsDevice(problem)) {
+        update({ unplaced: command });
+      }
     };
     const isLost = failures > 0;
     if (!isUncertain || isLost) judge();
@@ -330,10 +352,14 @@ export function createFollower(
       view = loading;
       show(view);
     },
+    /** Gives up a playlist that waits for a playback device. */
+    dismiss() {
+      update({ unplaced: null });
+    },
     press(command: Command) {
       const { state } = view;
       const playback = state.status === "playback" ? state.playback : null;
-      const isStart = command.type === "play" || command.type === "start";
+      const isStart = ["play", "start", "playlist"].includes(command.type);
       const canStart = state.status === "nothing" && isStart;
       if (!latest || (!playback && !canStart)) return;
       // An answer from before the command would show the wrong thing.
@@ -356,6 +382,14 @@ export function createFollower(
           volume: undefined,
           volumeBefore: undefined,
         };
+      } else if (command.type === "playlist") {
+        const { uri, device } = command;
+        expected = {
+          isPlaying: true,
+          context: uri,
+          device: device?.id ?? undefined,
+          otherThan: playback ?? undefined,
+        };
       } else if (command.type === "volume") {
         const { volumeBefore = playback?.device?.volume } = expected;
         expected = { ...expected, volume: command.percent, volumeBefore };
@@ -364,6 +398,7 @@ export function createFollower(
         expected = {
           ...expected,
           isPlaying: undefined,
+          context: undefined,
           otherThan: playback ?? undefined,
           skips: (expected.skips ?? 0) + 1,
         };
@@ -374,6 +409,7 @@ export function createFollower(
           ? stateOf(foresee(playback, command))
           : { status: "loading" },
         refusal: null,
+        unplaced: null,
       });
       void sendAll();
     },

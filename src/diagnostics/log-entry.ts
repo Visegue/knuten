@@ -24,6 +24,7 @@ export const steps = {
   "fetch-calendar": "hämta en kalender",
   "fetch-devices": "hämta uppspelningsenheter",
   "fetch-playback": "hämta vad som spelas",
+  "fetch-playlists": "hämta spellistor",
   "load-calendars": "visa kalendrarna",
   "load-fonts": "läsa in typsnitt",
   "open-link": "öppna en länk",

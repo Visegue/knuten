@@ -476,6 +476,7 @@ describe("reads Spotify's answer", () => {
       canToggle: true,
       canSkipNext: true,
       canSkipPrevious: true,
+      context: null,
       position: 60_000,
       remaining: 140_000,
     });

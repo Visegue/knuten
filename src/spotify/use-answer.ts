@@ -1,14 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import type { Step } from "@/diagnostics/log-entry";
 import { reportError } from "@/diagnostics/report-error";
-import type { PlaybackDevice } from "./devices";
 import { SpotifyError } from "./spotify-login";
-import { useSpotify } from "./spotify-provider";
 import { useWhileShown } from "./use-while-shown";
 
-export type DevicesState = {
+export type AnswerState<Answer> = {
   /** Null until the first answer, and after a failure. */
-  devices: PlaybackDevice[] | null;
+  answer: Answer | null;
   isLoading: boolean;
   error: SpotifyError | null;
 };
@@ -16,31 +15,36 @@ export type DevicesState = {
 /** Asking too early is harmless, since the provider keeps track of the time. */
 const LONGEST_TIMER = 60 * 60_000;
 
-const initial: DevicesState = { devices: null, isLoading: true, error: null };
+const initial = { answer: null, isLoading: true, error: null };
 
-/** Fetches the playback devices each time the calling view is shown. */
-export function useDevices() {
-  const { fetchDevices } = useSpotify();
-  const [state, setState] = useState(initial);
+/**
+ * Asks Spotify for something each time the calling view is shown, and forgets
+ * it afterwards. Asks again when `fetchAnswer` changes, so keep it stable.
+ */
+export function useAnswer<Answer>(
+  fetchAnswer: (signal: AbortSignal) => Promise<Answer>,
+  step: Step,
+) {
+  const [state, setState] = useState<AnswerState<Answer>>(initial);
 
-  const [loader] = useState(() => {
+  const loader = useMemo(() => {
     let latest: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       latest?.abort();
       clearTimeout(timer);
       const { signal } = (latest = new AbortController());
-      setState(({ devices }) => ({ devices, isLoading: true, error: null }));
+      setState(({ answer }) => ({ answer, isLoading: true, error: null }));
       try {
-        const devices = await fetchDevices(signal);
+        const answer = await fetchAnswer(signal);
         if (signal.aborted) return;
-        setState({ devices, isLoading: false, error: null });
+        setState({ answer, isLoading: false, error: null });
       } catch (caught) {
-        reportError(caught, { area: "player", step: "fetch-devices" });
+        reportError(caught, { area: "player", step });
         if (signal.aborted) return;
         const error =
           caught instanceof SpotifyError ? caught : new SpotifyError("failed");
-        setState({ devices: null, isLoading: false, error });
+        setState({ answer: null, isLoading: false, error });
         if (error.retryAt) {
           const delay = error.retryAt.getTime() - Date.now();
           timer = setTimeout(
@@ -62,7 +66,7 @@ export function useDevices() {
         setState(initial);
       },
     };
-  });
+  }, [fetchAnswer, step]);
   useWhileShown(loader);
 
   const refresh = useCallback(() => void loader.load(), [loader]);

@@ -24,6 +24,7 @@ import {
   type Command,
   type Playback,
 } from "./playback";
+import { requestPlaylists, type PlaylistPage } from "./playlists";
 import {
   SpotifyError,
   logIn,
@@ -65,7 +66,8 @@ type SpotifyState = {
    * without asking Spotify, for as long as Spotify has told Knuten to wait.
    */
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
-  /** Throws a SpotifyError in the same way. */
+  /** These throw a SpotifyError in the same way. Pages count from zero. */
+  fetchPlaylists: (page: number, signal: AbortSignal) => Promise<PlaylistPage>;
   fetchDevices: (signal: AbortSignal) => Promise<PlaybackDevice[]>;
   /** Throws a SpotifyError if the command was refused or did not arrive. */
   sendCommand: (command: Command) => Promise<void>;
@@ -235,17 +237,28 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     return withinLimit(appId, () => asAccount(appId, account, ask));
   };
 
-  /** Starts the music where the panel prefers it. */
-  const startOnPreferred = async (preferred: PreferredDevice) => {
+  /** Starts something when Spotify has said that no device is active. */
+  const startElsewhere = async (command: Command, refusal: SpotifyError) => {
+    const { preferredDevice } = await read();
+    const isPlaylist = command.type === "playlist";
+    if (!preferredDevice && !isPlaylist) throw refusal;
     const devices = await askSpotify((accessToken) =>
       requestDevices(accessToken),
     );
-    const device = findDevice(devices, preferred);
+    // Then it is the playlist that is missing.
+    if (isPlaylist && devices.some(({ isActive }) => isActive)) {
+      throw new SpotifyError("refused", { status: refusal.facts.status });
+    }
+    if (!preferredDevice) throw refusal;
+    const device = findDevice(devices, preferredDevice);
     if (!device?.id || !device.isControllable) {
       throw new SpotifyError("device-gone");
     }
     await askSpotify((accessToken) =>
-      requestCommand(accessToken, { type: "start", device }),
+      requestCommand(
+        accessToken,
+        isPlaylist ? { ...command, device } : { type: "start", device },
+      ),
     );
   };
 
@@ -257,20 +270,19 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     },
     fetchPlayback: (signal: AbortSignal) =>
       askSpotify((accessToken) => requestPlayback(accessToken, signal)),
+    fetchPlaylists: (page: number, signal: AbortSignal) =>
+      askSpotify((accessToken) => requestPlaylists(accessToken, page, signal)),
     fetchDevices: (signal: AbortSignal) =>
       askSpotify((accessToken) => requestDevices(accessToken, signal)),
     sendCommand: async (command: Command) => {
       try {
         await askSpotify((accessToken) => requestCommand(accessToken, command));
       } catch (caught) {
-        // Spotify says this when the account does not play anywhere.
         const isNowhere =
-          command.type === "play" &&
-          caught instanceof SpotifyError &&
-          caught.problem === "no-device";
-        const { preferredDevice } = await read();
-        if (!isNowhere || !preferredDevice) throw caught;
-        await startOnPreferred(preferredDevice);
+          caught instanceof SpotifyError && caught.problem === "no-device";
+        const canStart = command.type === "play" || command.type === "playlist";
+        if (!isNowhere || !canStart) throw caught;
+        await startElsewhere(command, caught);
       }
     },
     setPreferredDevice: (preferredDevice: PreferredDevice | null) =>

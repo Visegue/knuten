@@ -38,6 +38,16 @@ export const laptop = {
   is_restricted: true,
 };
 
+/** An invented playlist, shaped like the ones in Spotify's documentation. */
+export const playlist = (id: string, name: string) => ({
+  type: "playlist",
+  uri: `spotify:playlist:${id}`,
+  name,
+  owner: { display_name: "Ada" },
+  images: [{ url: `https://mosaic.scdn.co/${id}`, width: null }],
+  external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
+});
+
 /** An invented track, shaped like the ones in Spotify's documentation. */
 export const playing = {
   device: kitchen,
@@ -69,6 +79,7 @@ type Name =
   | "me"
   | "player"
   | "devices"
+  | "playlists"
   | "move"
   | "volume"
   | "play"
@@ -81,6 +92,13 @@ const usualAnswers = (): Record<Name, Answer> => ({
   me: { body: { id: "ada", display_name: "Ada" } },
   player: { body: playing },
   devices: { body: { devices: [kitchen, livingRoom, laptop] } },
+  playlists: {
+    body: {
+      items: [playlist("fredag", "Fredagsmys"), playlist("regn", "Regnigt")],
+      next: null,
+      total: 2,
+    },
+  },
   move: done,
   volume: done,
   play: done,

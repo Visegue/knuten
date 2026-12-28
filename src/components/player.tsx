@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCalendar } from "@/calendar/calendar-provider";
-import type { PlaybackState } from "@/spotify/follow-playback";
+import { needsDevice, type PlaybackState } from "@/spotify/follow-playback";
 import { SPOTIFY_HOME } from "@/spotify/playback";
 import {
   useSpotify,
@@ -14,7 +14,7 @@ import {
 import { usePlayback } from "@/spotify/use-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
-import { LargePlayer } from "./large-player";
+import { LargePlayer, type Tab } from "./large-player";
 import { openLink } from "./open-link";
 import {
   Controls,
@@ -38,14 +38,14 @@ function Contents({
   press,
   account,
   isLarge,
-  chooseDevice,
+  choosePlaylist,
 }: {
   state: PlaybackState;
   retry: () => void;
   press: Press;
   account: ConnectedAccount;
   isLarge: boolean;
-  chooseDevice: () => void;
+  choosePlaylist: () => void;
 }) {
   const router = useRouter();
   const { now } = useCalendar();
@@ -56,13 +56,16 @@ function Contents({
     case "nothing": {
       const start = preferredDevice
         ? [{ label: "Spela", onPress: () => press({ type: "play" }) }]
-        : [{ label: "Välj enhet", onPress: chooseDevice }];
+        : [];
       return (
         <Message
           text={`Inget spelas på kontot ${account.name}.`}
           actions={[
-            // Large already shows the devices.
-            ...(isLarge && !preferredDevice ? [] : start),
+            ...start,
+            // Large already shows them.
+            ...(isLarge
+              ? []
+              : [{ label: "Välj spellista", onPress: choosePlaylist }]),
             { label: "Öppna Spotify", onPress: () => openLink(SPOTIFY_HOME) },
           ]}
         />
@@ -115,17 +118,27 @@ function OpenPlayer({
   account: ConnectedAccount;
 }) {
   const { isTablet } = useLayout();
-  const { state, refusal, press } = usePlayback();
+  const { press, dismiss, ...view } = usePlayback();
+  const { state, refusal, unplaced } = view;
+  const [chosenTab, setTab] = useState<Tab>("playlists");
+  // A playlist without a playback device needs one first.
+  const tab = unplaced ? "devices" : chosenTab;
+  const openTab = (next: Tab) => {
+    if (next === tab) return;
+    dismiss();
+    setTab(next);
+  };
   const isLarge = size === "large";
   const playback = state.status === "playback" ? state.playback : null;
   const current = playback?.device ?? null;
   const problem =
     current?.isControllable === false
-      ? { problem: "not-controllable" as const, device: null }
+      ? { problem: "not-controllable" as const, command: null }
       : refusal;
-  const needsDevice =
-    problem?.problem === "no-device" || problem?.problem === "device-gone";
-  const chooseDevice = () => change("large");
+  const choose = (next: Tab) => {
+    openTab(next);
+    if (!isLarge) change("large");
+  };
 
   const notice = problem && (
     <View style={styles.notice}>
@@ -136,12 +149,12 @@ function OpenPlayer({
       >
         {describeRefusal(problem, current?.name ?? null)}
       </Text>
-      {needsDevice && !isLarge && (
+      {needsDevice(problem.problem) && !(isLarge && tab === "devices") && (
         <TextButton
           isOnDark
           label="Välj en annan enhet"
           maxFontSizeMultiplier={LARGEST_TEXT}
-          onPress={chooseDevice}
+          onPress={() => choose("devices")}
         />
       )}
     </View>
@@ -153,7 +166,7 @@ function OpenPlayer({
       press={press}
       account={account}
       isLarge={isLarge}
-      chooseDevice={chooseDevice}
+      choosePlaylist={() => choose("playlists")}
     />
   );
   const controls = playback && <Controls playback={playback} press={press} />;
@@ -183,9 +196,11 @@ function OpenPlayer({
   if (isLarge) {
     return (
       <LargePlayer
-        state={state}
-        refusal={refusal}
+        view={view}
         press={press}
+        dismiss={dismiss}
+        tab={tab}
+        openTab={openTab}
         contents={contents}
         notice={notice}
         controls={controls}
