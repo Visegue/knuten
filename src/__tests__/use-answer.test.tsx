@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 
+import { SpotifyError } from "@/spotify/spotify-login";
 import { useAnswer } from "@/spotify/use-answer";
 
 jest.mock("@/spotify/use-while-shown", () => {
@@ -36,4 +37,17 @@ it("never returns an answer that belonged to another question", async () => {
   await act(async () => answerBo());
   expect(returned.at(-1)).toEqual(["bo", "Bos"]);
   expect(returned).not.toContainEqual(["bo", "Adas"]);
+});
+
+it.each([
+  ["expired", 1],
+  ["unreachable", 3],
+] as const)("after %s it has asked %i times", async (problem, times) => {
+  jest.useFakeTimers();
+  const fetchAnswer = jest.fn().mockRejectedValue(new SpotifyError(problem));
+  await renderHook(() => useAnswer(fetchAnswer, "fetch-devices", 1000));
+  await act(async () => {});
+  await act(async () => jest.advanceTimersByTimeAsync(2000));
+  expect(fetchAnswer).toHaveBeenCalledTimes(times);
+  jest.useRealTimers();
 });

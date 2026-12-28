@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { Step } from "@/diagnostics/log-entry";
 import { reportError } from "@/diagnostics/report-error";
+import { needsAction } from "./follow-playback";
 import { SpotifyError } from "./spotify-login";
 import { useWhileShown } from "./use-while-shown";
 
@@ -67,6 +68,7 @@ export function useAnswer<Answer>(
               ? { answer, isLoading: false, error: null }
               : { answer: null, isLoading: false, error },
         }));
+        if (needsAction.includes(error.problem)) return;
         const { retryAt } = error;
         const delay = retryAt ? retryAt.getTime() - Date.now() : interval;
         if (delay !== undefined) schedule(delay, () => void load(isQuiet));

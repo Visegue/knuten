@@ -271,11 +271,31 @@ describe("a playlist", () => {
     expect(screen.getByText(/^Köket är inte tillgänglig/)).toBeTruthy();
     expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
     expect(screen.queryByText("Köket")).toBeNull();
-    // This one is there, so it can also be the playlist.
+    // It can be asleep, although Spotify lists it.
     await choose("Vardagsrummet");
-    expect(screen.getByText(/^Regnigt gick inte att starta/)).toBeTruthy();
+    expect(screen.getByText(/^Vardagsrummet är inte tillgänglig/)).toBeTruthy();
     expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
   });
+
+  it.each([false, true])(
+    "helps with a tablet that is listed but asleep, preferred: %s",
+    async (isPreferred) => {
+      const tablet = { id: "tablet", name: "Surfplattan", type: "Tablet" };
+      if (isPreferred) {
+        const { id, name } = tablet;
+        await start({ preferredDevice: { id, name, kind: "tablet" } });
+      }
+      answers.player = nothing;
+      answers.play = refuse(404);
+      answers.devices = { body: { devices: [tablet] } };
+      await renderApp();
+      await choose("Regnigt");
+      if (!isPreferred) await choose("Surfplattan");
+      expect(screen.getByText(/Öppna Spotify på den/)).toBeTruthy();
+      expect(button("Öppna Spotify här")).toBeEnabled();
+      expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    },
+  );
 
   it("asks for a device when the preferred one goes", async () => {
     await start({ preferredDevice });

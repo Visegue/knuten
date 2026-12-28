@@ -49,7 +49,7 @@ export const loading: PlayerView = {
 };
 
 /** Asking again does not help until somebody has done something about these. */
-const needsAction: readonly SpotifyProblem[] = [
+export const needsAction: readonly SpotifyProblem[] = [
   "expired",
   "wrong-app-id",
   "not-listed",
