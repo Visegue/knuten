@@ -20,6 +20,7 @@ There is no Knuten server. External services own the data and each device fetche
 - Calendar links are secrets. Never show a saved link or include one in logs or errors. Throw `CalendarLinkError`, which carries no link.
 - App IDs and Spotify logins are secrets too. Throw `SpotifyError`, which carries neither. Never log answers from Spotify or give them to AI tools, since its terms forbid it.
 - Test with the invented calendars in `src/test-support/ical-fixtures.ts` and the invented Spotify answers in `src/test-support/spotify.ts`.
+- The app runs in Hermes, which lacks some newer JavaScript, such as `toSorted`. The tests and the web build run in engines that have it, so `src/test-support/like-hermes.ts` removes it from the tests.
 - The app must run in Expo Go. Before adding a native module, check that Expo Go includes it.
 - Install Expo and React Native packages with `npx expo install <package>` so that versions match the SDK.
 - `ios/` and `android/` are generated. Configure native behaviour in `app.json`.

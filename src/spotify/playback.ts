@@ -38,7 +38,8 @@ function chooseArtwork(...sources: unknown[]): string | null {
       width: typeof width === "number" ? width : 0,
     }))
     .filter(({ url }) => url?.startsWith("https://"))
-    .toSorted((a, b) => a.width - b.width);
+    // A new list, so sorting it in place is safe. Hermes lacks toSorted().
+    .sort((a, b) => a.width - b.width);
   const chosen =
     pictures.find(({ width }) => width >= ARTWORK_WIDTH) ?? pictures.at(-1);
   return chosen?.url ?? null;
