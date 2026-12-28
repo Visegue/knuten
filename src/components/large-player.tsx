@@ -20,10 +20,12 @@ function Volume({ device, press }: { device: PlaybackDevice; press: Press }) {
       </Text>
     );
   }
-  const change = (steps: number) =>
+  // Steps from what the speaker reports, since it may round to its own steps.
+  const change = (step: number) =>
     press({
       type: "volume",
-      percent: Math.min(100, Math.max(0, steps * VOLUME_STEP)),
+      device,
+      percent: Math.min(100, Math.max(0, volume + step)),
     });
   return (
     <View style={styles.volume}>
@@ -31,7 +33,7 @@ function Volume({ device, press }: { device: PlaybackDevice; press: Press }) {
         label="Sänk volymen"
         icon="remove"
         isEnabled={volume > 0}
-        onPress={() => change(Math.ceil(volume / VOLUME_STEP) - 1)}
+        onPress={() => change(-VOLUME_STEP)}
       />
       <Text
         accessibilityLiveRegion="polite"
@@ -44,7 +46,7 @@ function Volume({ device, press }: { device: PlaybackDevice; press: Press }) {
         label="Höj volymen"
         icon="add"
         isEnabled={volume < 100}
-        onPress={() => change(Math.floor(volume / VOLUME_STEP) + 1)}
+        onPress={() => change(VOLUME_STEP)}
       />
     </View>
   );

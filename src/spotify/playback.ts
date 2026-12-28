@@ -38,7 +38,7 @@ export type Command =
   | { type: "move"; device: PlaybackDevice }
   /** Starts the music on a device when it does not play anywhere. */
   | { type: "start"; device: PlaybackDevice }
-  | { type: "volume"; percent: number };
+  | { type: "volume"; device: PlaybackDevice; percent: number };
 
 export const SPOTIFY_HOME = "https://open.spotify.com/";
 
@@ -178,7 +178,14 @@ export async function requestCommand(
       const query = new URLSearchParams({ device_id: command.device.id ?? "" });
       return send("PUT", `me/player/play?${query}`);
     }
-    case "volume":
-      return send("PUT", `me/player/volume?volume_percent=${command.percent}`);
+    case "volume": {
+      const { percent, device } = command;
+      const query = new URLSearchParams({
+        volume_percent: String(percent),
+        // The music may be on its way to another device.
+        ...(device.id && { device_id: device.id }),
+      });
+      return send("PUT", `me/player/volume?${query}`);
+    }
   }
 }

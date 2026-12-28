@@ -13,6 +13,9 @@ export type DevicesState = {
   error: SpotifyError | null;
 };
 
+/** Asking too early is harmless, since the provider keeps track of the time. */
+const LONGEST_TIMER = 60 * 60_000;
+
 const initial: DevicesState = { devices: null, isLoading: true, error: null };
 
 /** Fetches the playback devices each time the calling view is shown. */
@@ -22,8 +25,10 @@ export function useDevices() {
 
   const [loader] = useState(() => {
     let latest: AbortController | null = null;
+    let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       latest?.abort();
+      clearTimeout(timer);
       const { signal } = (latest = new AbortController());
       setState(({ devices }) => ({ devices, isLoading: true, error: null }));
       try {
@@ -36,6 +41,13 @@ export function useDevices() {
         const error =
           caught instanceof SpotifyError ? caught : new SpotifyError("failed");
         setState({ devices: null, isLoading: false, error });
+        if (error.retryAt) {
+          const delay = error.retryAt.getTime() - Date.now();
+          timer = setTimeout(
+            () => void load(),
+            Math.min(Math.max(delay, 0), LONGEST_TIMER),
+          );
+        }
       }
     };
     return {
@@ -45,6 +57,7 @@ export function useDevices() {
       },
       stop: () => {
         latest?.abort();
+        clearTimeout(timer);
         latest = null;
         setState(initial);
       },

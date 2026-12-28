@@ -287,7 +287,14 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
           if (removals !== removalsBefore) {
             throw new SpotifyError("interrupted");
           }
-          return { ...current, appId, account };
+          const isSame = current.account?.id === account.id;
+          return {
+            ...current,
+            // Another person's devices leave with their account.
+            ...(!isSame && noAccount),
+            appId,
+            account,
+          };
         });
       }),
     checkLogin: () =>

@@ -69,6 +69,8 @@ type Expected = {
   isPlaying?: boolean | undefined;
   device?: string | null;
   volume?: number | undefined;
+  /** The volume before it was changed. */
+  volumeBefore?: number | null | undefined;
   /** Set when tracks have been skipped, with what played before. */
   otherThan?: Playback | undefined;
   skips?: number;
@@ -86,9 +88,12 @@ function foresee(playback: Playback, command: Command): Playback {
         canToggle: true,
       };
     case "start":
-      return { ...playback, isPlaying: true, device: command.device };
     case "move":
-      return { ...playback, device: command.device };
+      return {
+        ...playback,
+        isPlaying: playback.isPlaying || command.type === "start",
+        device: { ...command.device, isActive: true },
+      };
     case "volume":
       return {
         ...playback,
@@ -145,7 +150,7 @@ export function createFollower(
   };
 
   const hasCaughtUp = (playback: Playback | null): boolean => {
-    const { isPlaying, otherThan, device, volume } = expected;
+    const { isPlaying, otherThan, device, volume, volumeBefore } = expected;
     if (!playback) return isPlaying === false;
     if (isPlaying !== undefined && isPlaying !== playback.isPlaying) {
       return false;
@@ -155,6 +160,8 @@ export function createFollower(
       const actual = playback.device?.volume;
       if (typeof actual !== "number") return false;
       if (Math.abs(actual - volume) > VOLUME_MARGIN) return false;
+      // A small step is within the margin before it has been taken.
+      if (actual === volumeBefore && actual !== volume) return false;
     }
     if (!otherThan) return true;
     return (
@@ -343,9 +350,15 @@ export function createFollower(
       if (command.type === "move" || command.type === "start") {
         const { id } = command.device;
         // The volume belonged to the other device.
-        expected = { ...expected, device: id, volume: undefined };
+        expected = {
+          ...expected,
+          device: id,
+          volume: undefined,
+          volumeBefore: undefined,
+        };
       } else if (command.type === "volume") {
-        expected = { ...expected, volume: command.percent };
+        const { volumeBefore = playback?.device?.volume } = expected;
+        expected = { ...expected, volume: command.percent, volumeBefore };
       } else if (isSkip(command)) {
         // Skipping can also start music that is paused.
         expected = {

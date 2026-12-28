@@ -129,6 +129,24 @@ it("connects the first account and disconnects it again", async () => {
   expect(await saved()).toEqual({ appId: null, account: null });
 });
 
+it.each([
+  ["keeps", "ada"],
+  ["forgets", "bo"],
+])("%s the preferred device when %s logs in", async (_, id) => {
+  const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
+  answers.token = { status: 400, body: { error: "invalid_grant" } };
+  await writeSpotify(JSON.stringify({ ...connected, preferredDevice }));
+  await renderApp();
+  answers.token = { body: { access_token: "at", refresh_token: "ny" } };
+  answers.me = { body: { id, display_name: "Någon" } };
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  expect(await saved()).toMatchObject({ account: { id } });
+  expect((await saved()).preferredDevice).toEqual(
+    id === "ada" ? preferredDevice : undefined,
+  );
+});
+
 it("forgets the preferred playback device with the account", async () => {
   const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
   await writeSpotify(JSON.stringify({ ...connected, preferredDevice }));

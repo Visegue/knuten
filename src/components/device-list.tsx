@@ -42,6 +42,7 @@ function DeviceRow({
     isPreferred && "Förvald",
   ].filter(Boolean);
   const isCurrent = status !== null;
+  const dimmed = !choose && !isCurrent && styles.unavailable;
 
   return (
     <View style={[styles.row, isCurrent && styles.rowCurrent]}>
@@ -52,14 +53,14 @@ function DeviceRow({
         accessibilityState={{ disabled: !choose, selected: isCurrent }}
         disabled={!choose}
         onPress={choose}
-        style={[styles.device, !choose && !isCurrent && styles.unavailable]}
+        style={styles.device}
       >
-        <Ionicons name={icon} size={26} color={colors.onColor} />
+        <Ionicons name={icon} size={26} color={colors.onColor} style={dimmed} />
         <View style={styles.texts}>
           <Text
             maxFontSizeMultiplier={LARGEST_TEXT}
             numberOfLines={2}
-            style={styles.name}
+            style={[styles.name, dimmed]}
           >
             {name}
           </Text>
@@ -150,17 +151,20 @@ export function DeviceList({
       !!current && (current.id ? current.id === id : current.name === name);
     const activity = playback?.isPlaying ? "Spelas här" : "Pausad här";
     const isAvailable = isControllable && id !== null;
-    const type = playback ? "move" : "start";
+    // Spotify can remember paused music on a device that has gone to sleep.
+    const isAsleep =
+      isCurrent && (!current.isActive || refusal?.problem === "no-device");
+    const type = playback && !isAsleep ? "move" : "start";
     return (
       <DeviceRow
         // Several can lack an ID.
         key={id ?? index}
         device={device}
         status={isCurrent ? activity : null}
-        hint={playback ? "Flyttar musiken hit" : "Startar musiken här"}
+        hint={type === "move" ? "Flyttar musiken hit" : "Startar musiken här"}
         isPreferred={device === preferred}
         choose={
-          canChoose && isAvailable && !isCurrent
+          canChoose && isAvailable && (!isCurrent || isAsleep)
             ? () => press({ type, device })
             : undefined
         }

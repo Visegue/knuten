@@ -38,6 +38,7 @@ const kitchen = {
   id: "kitchen",
   name: "Köket",
   type: "Speaker",
+  is_active: true,
   volume_percent: 40,
   supports_volume: true,
 };

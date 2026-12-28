@@ -208,6 +208,32 @@ describe("the playback devices", () => {
     expect(screen.queryByLabelText("Förvald enhet: Vardagsrummet")).toBeNull();
   });
 
+  it("are fetched again when Spotify allows it", async () => {
+    answers.devices = {
+      status: 429,
+      body: {},
+      headers: { "Retry-After": "20" },
+    };
+    await renderApp();
+    expect(screen.getByText(/Försöker igen/)).toBeTruthy();
+    answers.devices = { body: { devices: [kitchen] } };
+    await wait(20_000);
+    expect(row("Köket")).toBeTruthy();
+    expect(asked("/devices")).toBe(2);
+  });
+
+  it("can be woken up when Spotify remembers music on one", async () => {
+    const device = { ...kitchen, is_active: false };
+    answers.player = { body: { ...paused, device } };
+    answers.devices = { body: { devices: [device] } };
+    await renderApp();
+    expect(row("Köket")).toBeEnabled();
+    await choose("Köket");
+    expect(commands()).toEqual(["PUT play"]);
+    expect(lastUrl().searchParams.get("device_id")).toBe("koket");
+    expect(row("Köket")).toBeDisabled();
+  });
+
   it("start the music when it does not play anywhere", async () => {
     answers.player = nothing;
     await renderApp();
@@ -317,7 +343,44 @@ describe("the volume", () => {
     await wait(300);
     expect(screen.getByText("Volym 69 %")).toBeTruthy();
     await push("Sänk volymen");
-    expect(screen.getByText("Volym 60 %")).toBeTruthy();
+    expect(screen.getByText("Volym 59 %")).toBeTruthy();
+  });
+
+  it("does not get stuck on a speaker with its own steps", async () => {
+    const at = (volume_percent: number) => ({
+      body: { ...playing, device: { ...kitchen, volume_percent } },
+    });
+    answers.player = at(47);
+    await renderApp();
+    await push("Höj volymen");
+    expect(lastUrl().search).toBe("?volume_percent=57&device_id=koket");
+    answers.player = at(53);
+    await wait(300);
+    await push("Höj volymen");
+    expect(lastUrl().searchParams.get("volume_percent")).toBe("63");
+  });
+
+  it("waits for a small step too", async () => {
+    const device = { ...kitchen, volume_percent: 97 };
+    answers.player = { body: { ...playing, device } };
+    await renderApp();
+    await push("Höj volymen");
+    await wait(300);
+    expect(screen.getByText("Volym 100 %")).toBeTruthy();
+  });
+
+  it("goes to the device it was meant for", async () => {
+    await renderApp();
+    const release = holdBack("/pause");
+    await push("Pausa");
+    await choose("Vardagsrummet");
+    await push("Höj volymen");
+    await choose("Köket");
+    await release();
+    const sent = requests.find(({ url }) => url.includes("/volume"))!;
+    expect(new URL(sent.url).search).toBe(
+      "?volume_percent=30&device_id=vardagsrummet",
+    );
   });
 
   it("goes back when Spotify refuses", async () => {
