@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import { errorLog } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
@@ -24,6 +24,20 @@ import {
 jest.mock("@/settings/device-storage", () =>
   jest.requireActual("@/settings/device-storage.web"),
 );
+
+/** Whose name each render showed a track with. */
+const mockShown: string[] = [];
+jest.mock("@/components/player-parts", () => {
+  const parts = jest.requireActual("@/components/player-parts");
+  const NowPlaying: typeof parts.NowPlaying = (props: {
+    account: { name: string };
+    playback: { title: string };
+  }) => {
+    mockShown.push(`${props.account.name}: ${props.playback.title}`);
+    return parts.NowPlaying(props);
+  };
+  return { ...parts, NowPlaying };
+});
 
 const [ada] = connected.accounts;
 const start = (changes: object = {}) =>
@@ -114,6 +128,38 @@ it("changes everything that is shown, and nothing that plays", async () => {
 
   await push("Pausa");
   expect(asked.at(-1)).toBe("bo pause");
+});
+
+it("never shows a track with another account's name, not even at once", async () => {
+  await renderApp();
+  mockShown.length = 0;
+  await show("Bo");
+  await show("Ada");
+  expect(new Set(mockShown)).toEqual(
+    new Set(["Ada: Regn på taket", "Bo: Sol i maj"]),
+  );
+});
+
+it("starts from the first page of the other account's playlists", async () => {
+  const items = [playlist("fredag", "Fredagsmys")];
+  answers.playlists = { body: { items, next: "https://api.spotify.com/x" } };
+  await renderApp();
+  await push("Nästa sida");
+  expect(screen.getByText(/^Sida 2/)).toBeTruthy();
+  await show("Bo");
+  expect(screen.queryByText(/^Sida 2/)).toBeNull();
+  expect(screen.getByText("Bos lista")).toBeTruthy();
+});
+
+it("ends with the last choice of two quick ones", async () => {
+  await renderApp();
+  await act(async () => {
+    fireEvent.press(account("Bo"));
+    fireEvent.press(account("Ada"));
+  });
+  await flush();
+  expect((await saved()).activeId).toBe("ada");
+  expect(account("Ada")).toBeChecked();
 });
 
 it("keeps the open list", async () => {

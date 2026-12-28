@@ -36,6 +36,15 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - [The device list](https://developer.spotify.com/documentation/web-api/reference/get-a-users-available-devices) can miss devices that the Spotify app shows. Devices with `is_restricted` cannot be controlled, and device IDs can change.
 - The home soundbar (`Speaker`) and a computer (`Computer`) can be controlled from the iPad. The [test report](https://github.com/Visegue/knuten/issues/3#issuecomment-8130123456) lists what was tested, and #12 what remains.
 
+## The access code
+
+- [The policy](https://developer.spotify.com/policy) says that people known to be children must be blocked. Knuten asks the family once an account is connected, and shows a question instead of the player until somebody has answered. It cannot check the answer, and Spotify has not approved the solution, so never claim that it has.
+- The code is saved with the accounts in the Keychain and is removed with the last one. Views only learn whether there is a code, never what it is.
+- A locked player asks Spotify nothing. `playerSize` from `useSpotify()` is then hidden, whatever was chosen. The settings show no account names while there is a code, and ask for it at every visit.
+- The player locks when nobody has touched it for ten minutes, also counted in the background, and when the app restarts.
+- From the third wrong code in a row, each one doubles the wait, from 1 minute to at most 16. The count is saved before anybody is told that a code was wrong, so a restart does not help.
+- Anybody can start over by disconnecting every account. That gives no access to Spotify, since connecting again takes a login.
+
 ## What is playing
 
 - [`/me/player`](https://developer.spotify.com/documentation/web-api/reference/get-information-about-the-users-current-playback) answers `204` when nothing is playing. Without `additional_types=episode` it says nothing about podcasts.
@@ -45,7 +54,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 ## Controlling the music
 
 - [Play](https://developer.spotify.com/documentation/web-api/reference/start-a-users-playback), pause, next and previous go to the active playback device and answer `204`. The documentation no longer lists the reasons for refusing them, so treat an unknown reason like a missing one.
-- Spotify does not promise to keep the order of commands sent together. Knuten sends one at a time, and only the last of several quick presses on play and pause.
+- Spotify does not promise to keep the order of commands sent together. Knuten sends one at a time, and only the last of several quick presses on play and pause. Presses that have not been sent when the player is closed, locked or shows another account are dropped.
 - Never send next or previous again after an error, since [they can run twice](https://developer.spotify.com/documentation/web-api/concepts/api-calls). `401` is the exception, because the command was never carried out.
 - [Moving the music](https://developer.spotify.com/documentation/web-api/reference/transfer-a-users-playback) without `play` keeps paused music paused. Naming a `device_id` when playing starts the music there. Knuten only does that when Spotify answers that no device is active, or when somebody picks a device while nothing plays.
 - The preferred playback device is found by its ID, or by name and kind if the ID has changed.

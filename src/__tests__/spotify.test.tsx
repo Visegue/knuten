@@ -186,6 +186,14 @@ it("asks for a new approval after a failed login", async () => {
   expect(mockOpen).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the names out of the settings when there is a code", async () => {
+  const protection = { code: "4711" };
+  await writeSpotify(JSON.stringify({ ...connected, protection }));
+  await renderApp("/settings");
+  expect(screen.getByText("Skyddat med kod")).toBeTruthy();
+  expect(screen.queryByText(/Ada/)).toBeNull();
+});
+
 describe("another account", () => {
   const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
   const both = {
@@ -504,6 +512,29 @@ it("does not bring back an account disconnected during a new login", async () =>
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
   await press("Koppla bort Ada");
+  await press("Ja, ta bort");
+  await release();
+  expect(await saved()).toEqual({
+    appId: APP_ID,
+    accounts: [],
+    activeId: null,
+  });
+});
+
+it("does not bring back an account when everything is started over", async () => {
+  const protection = { code: "4711" };
+  await writeSpotify(JSON.stringify({ ...connected, protection }));
+  await renderApp();
+  await fireEvent.changeText(screen.getByLabelText("Kod"), "4711");
+  await press("Lås upp");
+  const release = holdBack("/me");
+  await press("Koppla ett konto till");
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  // The page can be left and opened again meanwhile.
+  await press("‹ Inställningar");
+  await press("Konton och spelare");
+  await press("Har ni glömt koden?");
   await press("Ja, ta bort");
   await release();
   expect(await saved()).toEqual({

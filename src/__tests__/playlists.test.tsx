@@ -312,6 +312,68 @@ describe("a playlist", () => {
     expect(screen.queryByText(/gick inte att starta/)).toBeNull();
   });
 
+  it("starts although a press on something else before it failed", async () => {
+    answers.next = refuse(403);
+    await renderApp();
+    const release = holdBack("/next");
+    await push("Nästa låt");
+    await choose("Fredagsmys");
+    await release();
+    expect(starts().map(([uri]) => uri)).toEqual(["spotify:playlist:fredag"]);
+    expect(row("Fredagsmys")).toBeSelected();
+  });
+
+  it("does not ask for a device while music plays", async () => {
+    answers.play = refuse(404, "NO_ACTIVE_DEVICE");
+    // The two answers do not agree.
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    expect(screen.queryByText("Välj var Regnigt ska spelas.")).toBeNull();
+  });
+
+  it("does not ask for a device when the playlist was refused", async () => {
+    answers.player = nothing;
+    answers.play = refuse(403);
+    await renderApp();
+    await choose("Regnigt");
+    expect(screen.getByText(/^Regnigt gick inte att starta/)).toBeTruthy();
+    expect(screen.queryByText("Välj var Regnigt ska spelas.")).toBeNull();
+  });
+
+  it("asks for another device when the chosen one cannot be controlled", async () => {
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    answers.play = refuse(403, "DEVICE_NOT_CONTROLLABLE");
+    await choose("Köket");
+    expect(
+      screen.getByText("Köket går inte att styra från Knuten."),
+    ).toBeTruthy();
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+  });
+
+  it("keeps asking after a skip and then a playlist", async () => {
+    const track = (name: string) => ({
+      body: {
+        ...playing,
+        progress_ms: 0,
+        item: { ...playing.item, name },
+        context: { uri: "spotify:playlist:regn" },
+      },
+    });
+    await renderApp();
+    await push("Nästa låt");
+    await choose("Regnigt");
+    answers.player = track("Från hoppet");
+    await wait(300);
+    answers.player = track("Från listan");
+    await wait(1000);
+    expect(screen.getByText("Från listan")).toBeTruthy();
+  });
+
   it("shows the track after a skip, not the first one", async () => {
     const track = (name: string) => ({
       body: {

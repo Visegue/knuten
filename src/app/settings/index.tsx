@@ -31,7 +31,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { settings } = useSettings();
   const { members, calendars } = settings;
-  const { accounts } = useSpotify();
+  const { accounts, protection } = useSpotify();
 
   return (
     <SettingsPage
@@ -101,8 +101,19 @@ export default function SettingsScreen() {
         </Text>
         {accounts.length > 0 ? (
           <Row
-            title={accounts.map(({ name }) => name).join(", ")}
-            detail={accounts.length > 1 ? "Spotify-konton" : "Spotify-konto"}
+            // The names belong to what the code protects.
+            title={
+              protection === "code"
+                ? "Konton och spelare"
+                : accounts.map(({ name }) => name).join(", ")
+            }
+            detail={
+              protection === "code"
+                ? "Skyddat med kod"
+                : accounts.length > 1
+                  ? "Spotify-konton"
+                  : "Spotify-konto"
+            }
             href="/settings/spotify"
           />
         ) : (
