@@ -48,13 +48,16 @@ Samma guide finns i appen. Kopplingen fungerar bara på iPad och iPhone. Inloggn
 
 ## Kommandon
 
-| Kommando      | Gör                                                |
-| ------------- | -------------------------------------------------- |
-| `pnpm start`  | Startar utvecklingsservern                         |
-| `pnpm web`    | Startar webbversionen                              |
-| `pnpm test`   | Kör testerna                                       |
-| `pnpm format` | Formaterar koden                                   |
-| `pnpm check`  | Kör format, lint, typkontroll, tester och webbygge |
+| Kommando           | Gör                                                |
+| ------------------ | -------------------------------------------------- |
+| `pnpm start`       | Startar utvecklingsservern                         |
+| `pnpm web`         | Startar webbversionen                              |
+| `pnpm test`        | Kör testerna                                       |
+| `pnpm format`      | Formaterar koden                                   |
+| `pnpm check`       | Kör format, lint, typkontroll, tester och webbygge |
+| `pnpm screenshots` | Tar skärmbilder i surfplatte- och telefonformat    |
+
+Skärmbilderna använder påhittade data och hamnar i `screenshots/`. Skriv till exempel `pnpm screenshots spotify` för att bara ta dem som har det i namnet. Första gången behöver du hämta webbläsaren med `pnpm exec playwright install --with-deps chromium-headless-shell`, som på Linux frågar efter ditt lösenord.
 
 ## Data och hemligheter
 

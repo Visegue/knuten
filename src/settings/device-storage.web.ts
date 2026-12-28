@@ -3,7 +3,9 @@
  * Keychain, so nothing is kept after the page is closed.
  */
 let settings: string | null = null;
-let spotify: string | null = null;
+/** `pnpm screenshots` starts the page with an invented account connected. */
+const { knutenDemo } = globalThis as { knutenDemo?: { spotify?: string } };
+let spotify: string | null = knutenDemo?.spotify ?? null;
 const calendars = new Map<string, string>();
 
 export async function readSettings(): Promise<string | null> {
