@@ -3,6 +3,7 @@ import { router } from "expo-router";
 
 import { LARGE_TIME } from "@/components/player";
 import { errorLog } from "@/diagnostics/report-error";
+import * as storage from "@/settings/device-storage";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import {
   LOCK_TIME,
@@ -373,6 +374,24 @@ describe("the settings", () => {
     await act(async () => router.dismissTo("/"));
     await flush();
     await act(async () => router.push("/settings/spotify"));
+    expect(screen.getByLabelText("Kod")).toBeTruthy();
+    expect(everything()).not.toMatch(secrets);
+  });
+
+  it("stay closed when somebody leaves before the code is checked", async () => {
+    await renderApp("/settings/spotify");
+    let release = () => {};
+    const write = jest
+      .spyOn(storage, "writeSpotify")
+      .mockImplementationOnce(
+        () => new Promise<void>((resolve) => (release = resolve)),
+      );
+    await enter(code);
+    expect(write).toHaveBeenCalled();
+    await act(async () => router.dismissTo("/"));
+    await act(async () => router.push("/settings/spotify"));
+    await act(async () => release());
+    await flush();
     expect(screen.getByLabelText("Kod")).toBeTruthy();
     expect(everything()).not.toMatch(secrets);
   });

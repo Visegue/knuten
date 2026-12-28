@@ -51,6 +51,18 @@ const several = {
   activeId: "ada",
   playerSize: "large",
 };
+/** The longest text about an account there can be. */
+const endsSoon = {
+  ...several,
+  accounts: [
+    {
+      ...account,
+      name: "Alexandra",
+      loggedInAt: several.accounts[1].loggedInAt,
+    },
+    several.accounts[2],
+  ],
+};
 const unanswered = { ...several, protection: undefined, playerSize: "mini" };
 const locked = { ...several, protection: { code: "4711" } };
 /** Three wrong codes just now. */
@@ -240,6 +252,12 @@ const scenes = [
     path: "/settings/spotify",
     spotify: JSON.stringify(several),
     shows: "Lägg till konto",
+  },
+  {
+    name: "spotify-accounts-ends-soon",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(endsSoon),
+    shows: "Alexandra",
   },
   {
     name: "code-question",

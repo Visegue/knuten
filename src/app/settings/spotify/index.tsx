@@ -25,9 +25,11 @@ const ACCOUNT_PAGE = "https://www.spotify.com/account/apps/";
 function AccountRow({
   account,
   isActive,
+  onLeave,
 }: {
   account: ConnectedAccount;
   isActive: boolean;
+  onLeave: () => void;
 }) {
   const now = useNow();
   const { problem } = useLoginCheck(account.id);
@@ -39,6 +41,8 @@ function AccountRow({
       : `Inloggad till ${end}`;
   return (
     <Row
+      isStacked
+      onLeave={onLeave}
       title={account.name}
       detail={isActive ? `Aktivt · ${status}` : status}
       href={{
@@ -80,7 +84,7 @@ function SavedAppId() {
   );
 }
 
-function Accounts() {
+function Accounts({ onLeave }: { onLeave: () => void }) {
   const router = useRouter();
   const { accounts, account: active } = useSpotify();
   const isFull = accounts.length >= MOST_ACCOUNTS;
@@ -93,6 +97,7 @@ function Accounts() {
             key={`${account.id} ${account.loggedInAt}`}
             account={account}
             isActive={account.id === active?.id}
+            onLeave={onLeave}
           />
         ))}
       </View>
@@ -103,7 +108,10 @@ function Accounts() {
       ) : (
         <TextButton
           label="Lägg till konto"
-          onPress={() => router.push("/settings/spotify/add")}
+          onPress={() => {
+            onLeave();
+            router.push("/settings/spotify/add");
+          }}
         />
       )}
     </Section>
@@ -111,6 +119,7 @@ function Accounts() {
 }
 
 function SpotifySettings() {
+  const router = useRouter();
   const { accounts, hasAppId, protection } = useSpotify();
   /** The account that was connected on the page before this one, if any. */
   const { connected, isNew } = useLocalSearchParams<{
@@ -120,6 +129,12 @@ function SpotifySettings() {
   const [first, setFirst] = useState<string | null>(null);
   const isFirst = accounts.length === 0;
   const latest = accounts.find(({ id }) => id === (connected ?? first));
+
+  /** So that it is not told again when somebody comes back. */
+  const forgetLatest = () => {
+    setFirst(null);
+    if (connected) router.setParams({ connected: undefined, isNew: undefined });
+  };
 
   if (isFirst) {
     return (
@@ -144,7 +159,7 @@ function SpotifySettings() {
         />
       )}
       {protection === "unanswered" && <ProtectionSection />}
-      <Accounts />
+      <Accounts onLeave={forgetLatest} />
       {protection !== "unanswered" && <ProtectionSection />}
       <Section title="Knutens åtkomst">
         <Paragraph>

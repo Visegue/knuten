@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { Slot } from "expo-router";
+import { router, Slot } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { Linking, Platform, Text } from "react-native";
 
@@ -294,6 +294,18 @@ describe("another account", () => {
     );
     await press("Kontot är tillagt, fortsätt");
     expect(screen.getByText("Logga in hos Spotify")).toBeTruthy();
+  });
+
+  it("is only told about once", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    await logInAs("bo", "Bo");
+    expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
+    await open("Ada");
+    await act(async () => router.back());
+    await flush();
+    expect(row("Bo")).toBeTruthy();
+    expect(screen.queryByText("Bo är kopplat.")).toBeNull();
   });
 
   it("can be made the active one", async () => {

@@ -5,6 +5,7 @@ import { waitsUntil } from "@/spotify/access-code";
 import { useSpotify } from "@/spotify/spotify-provider";
 import { FormError, RemoveButton, SubmitButton, TextField } from "./form";
 import { Paragraph } from "./prose";
+import { useIsOpen } from "./use-is-open";
 import { useNow } from "./use-now";
 
 type FieldProps = {
@@ -47,6 +48,7 @@ export function CodeField({
 export function CodeForm({ onRight }: { onRight: () => void }) {
   const { tryCode, codeRetryAt, disconnectAll } = useSpotify();
   const now = useNow();
+  const isOpen = useIsOpen();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -61,7 +63,8 @@ export function CodeForm({ onRight }: { onRight: () => void }) {
     setError(null);
     try {
       if (await tryCode(code)) {
-        onRight();
+        // Whoever comes next must not get in with this code.
+        if (isOpen.current) onRight();
         return;
       }
       setError("Fel kod.");

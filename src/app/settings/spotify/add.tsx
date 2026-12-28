@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { ConnectForm } from "@/components/connect-form";
 import { openLink } from "@/components/open-link";
 import { Paragraph, Section } from "@/components/prose";
 import { SpotifyPage } from "@/components/spotify-page";
 import { TextButton } from "@/components/text-button";
+import { useIsOpen } from "@/components/use-is-open";
 import { MOST_ACCOUNTS } from "@/spotify/accounts";
 import { DASHBOARD } from "@/spotify/spotify-login";
 import { useSpotify, type Connected } from "@/spotify/spotify-provider";
@@ -15,13 +16,7 @@ function AddAccount() {
   const router = useRouter();
   const { accounts } = useSpotify();
   const [isListed, setIsListed] = useState(false);
-  const isOpen = useRef(true);
-  useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-    };
-  }, []);
+  const isOpen = useIsOpen();
 
   const showAccounts = ({ id, isNew }: Connected) => {
     // Somebody may have left while Spotify answered.

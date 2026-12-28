@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { ConnectForm, describeOutcome } from "@/components/connect-form";
 import { FormError, RemoveButton } from "@/components/form";
@@ -8,6 +8,7 @@ import { Notice } from "@/components/notice";
 import { Paragraph, Section } from "@/components/prose";
 import { SpotifyPage } from "@/components/spotify-page";
 import { TextButton } from "@/components/text-button";
+import { useIsOpen } from "@/components/use-is-open";
 import { needsNewLogin, useLoginCheck } from "@/components/use-login-check";
 import { toDayKey } from "@/domain/day";
 import { formatDate } from "@/domain/format";
@@ -45,13 +46,7 @@ function AccountDetails({ account }: { account: ConnectedAccount }) {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const isOpen = useRef(true);
-  useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-    };
-  }, []);
+  const isOpen = useIsOpen();
 
   const connected = (other: Connected) => {
     if (!isOpen.current) return;
