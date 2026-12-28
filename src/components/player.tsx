@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCalendar } from "@/calendar/calendar-provider";
-import { LOCK_TIME } from "@/spotify/access-code";
+
 import { needsDevice, type PlaybackState } from "@/spotify/follow-playback";
 import { SPOTIFY_HOME } from "@/spotify/playback";
 import {
@@ -243,7 +243,7 @@ function OpenPlayer({
 /** Shows and controls what the account plays, set apart from the calendar. */
 export function Player({ account }: { account: ConnectedAccount }) {
   const router = useRouter();
-  const { playerSize, setPlayerSize, protection, isLocked, lockPlayer } =
+  const { playerSize, setPlayerSize, protection, isLocked, touchPlayer } =
     useSpotify();
   const [attempt, setAttempt] = useState(0);
   const { isTablet } = useLayout();
@@ -263,13 +263,12 @@ export function Player({ account }: { account: ConnectedAccount }) {
     [setPlayerSize],
   );
   const shrink = useCallback(() => change("mini"), [change]);
-  const isUnlocked = protection === "code" && !isLocked;
   const touchedLarge = useIdleTimer(isLarge, LARGE_TIME, shrink);
-  const touchedUnlocked = useIdleTimer(isUnlocked, LOCK_TIME, lockPlayer);
+
   // Sees every touch on its way in, but leaves it to what was touched.
   const seeTouch = () => {
     touchedLarge();
-    touchedUnlocked();
+    touchPlayer();
     return false;
   };
 
@@ -278,6 +277,7 @@ export function Player({ account }: { account: ConnectedAccount }) {
       <View
         onStartShouldSetResponderCapture={seeTouch}
         style={[styles.hidden, edges]}
+        testID="hidden-player"
       >
         <Pressable
           accessibilityRole="button"

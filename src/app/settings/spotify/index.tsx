@@ -359,6 +359,7 @@ export default function SpotifySettingsScreen() {
         return false;
       }}
       style={styles.page}
+      testID="spotify-settings"
     >
       <SettingsPage
         title="Spotify"

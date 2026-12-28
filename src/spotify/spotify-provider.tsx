@@ -1,12 +1,15 @@
 import {
   createContext,
   use,
+  useCallback,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 
+import { useIdleTimer } from "@/components/use-idle-timer";
+import { LOCK_TIME } from "./access-code";
 import {
   createActions,
   loadConnection,
@@ -45,7 +48,8 @@ type SpotifyState = {
   codeRetryAt: number | null;
   /** Until it is locked again or the app is closed. */
   unlockPlayer: () => void;
-  lockPlayer: () => void;
+  /** Puts off the locking, which happens when nobody has touched it. */
+  touchPlayer: () => void;
   /** For those who have forgotten the code. */
   disconnectAll: () => Promise<void>;
   /** The size to show, which is hidden while the player is locked. */
@@ -90,6 +94,9 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
     code === null ? "adults" : typeof code === "string" ? "code" : "unanswered";
   // In memory only, so a restart locks the player.
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const lock = useCallback(() => setIsUnlocked(false), []);
+  // Here and not in the player, which can crash or be replaced meanwhile.
+  const touchPlayer = useIdleTimer(isUnlocked, LOCK_TIME, lock);
   const isLocked = protection === "code" && !isUnlocked;
   const playerSize = isLocked
     ? "hidden"
@@ -113,7 +120,7 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
   const locking = useMemo(
     () => ({
       chooseCode: async (next: string | null) => {
-        setIsUnlocked(false);
+        lock();
         await actions.chooseCode(next);
       },
       unlockPlayer: () => {
@@ -123,9 +130,8 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
           void actions.setPlayerSize("mini").catch(() => undefined);
         }
       },
-      lockPlayer: () => setIsUnlocked(false),
     }),
-    [actions, chosenSize],
+    [actions, chosenSize, lock],
   );
   const forActive = useMemo(
     () => actions.forAccount(activeId),
@@ -141,6 +147,7 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
       ...actions,
       ...forActive,
       ...locking,
+      touchPlayer,
       protection,
       isLocked,
       codeRetryAt,
@@ -154,6 +161,7 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
     actions,
     forActive,
     locking,
+    touchPlayer,
     protection,
     isLocked,
     codeRetryAt,

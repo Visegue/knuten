@@ -521,6 +521,29 @@ it("does not bring back an account disconnected during a new login", async () =>
   });
 });
 
+it("does not bring back an account when everything is started over", async () => {
+  const protection = { code: "4711" };
+  await writeSpotify(JSON.stringify({ ...connected, protection }));
+  await renderApp();
+  await fireEvent.changeText(screen.getByLabelText("Kod"), "4711");
+  await press("Lås upp");
+  const release = holdBack("/me");
+  await press("Koppla ett konto till");
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  // The page can be left and opened again meanwhile.
+  await press("‹ Inställningar");
+  await press("Konton och spelare");
+  await press("Har ni glömt koden?");
+  await press("Ja, ta bort");
+  await release();
+  expect(await saved()).toEqual({
+    appId: APP_ID,
+    accounts: [],
+    activeId: null,
+  });
+});
+
 it("does not bring back an app ID removed during a login", async () => {
   await writeSpotify(JSON.stringify({ appId: APP_ID, account: null }));
   await renderApp();

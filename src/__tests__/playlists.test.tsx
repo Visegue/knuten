@@ -325,8 +325,19 @@ describe("a playlist", () => {
 
   it("does not ask for a device while music plays", async () => {
     answers.play = refuse(404, "NO_ACTIVE_DEVICE");
+    // The two answers do not agree.
+    answers.devices = { body: { devices: inactive } };
     await renderApp();
     await choose("Regnigt");
+    expect(screen.queryByText("Välj var Regnigt ska spelas.")).toBeNull();
+  });
+
+  it("does not ask for a device when the playlist was refused", async () => {
+    answers.player = nothing;
+    answers.play = refuse(403);
+    await renderApp();
+    await choose("Regnigt");
+    expect(screen.getByText(/^Regnigt gick inte att starta/)).toBeTruthy();
     expect(screen.queryByText("Välj var Regnigt ska spelas.")).toBeNull();
   });
 

@@ -39,13 +39,10 @@ export function useAnswer<Answer>(
       latest?.abort();
       clearTimeout(timer);
       const { signal } = (latest = new AbortController());
-      setShown(({ owner, state }) => ({
+      // Stopping has already removed an answer to another question.
+      setShown(({ state: { answer } }) => ({
         owner: fetchAnswer,
-        state: {
-          answer: owner === fetchAnswer ? state.answer : null,
-          isLoading: true,
-          error: null,
-        },
+        state: { answer, isLoading: true, error: null },
       }));
       try {
         const answer = await fetchAnswer(signal);

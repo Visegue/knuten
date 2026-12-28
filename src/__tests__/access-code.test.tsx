@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
 
 import { LARGE_TIME } from "@/components/player";
 import { errorLog } from "@/diagnostics/report-error";
@@ -157,6 +158,22 @@ describe("a locked player", () => {
     expect(log).not.toMatch(/4711|9753/);
   });
 
+  it("counts guesses that cannot be saved", async () => {
+    await renderApp();
+    await push(SHOW);
+    const storage = jest.requireMock("@/settings/device-storage");
+    const write = jest.spyOn(storage, "writeSpotify");
+    write.mockRejectedValue(new Error("full"));
+    await enter("1111");
+    await enter("2222");
+    await enter("3333");
+    await enter(code);
+    expect(screen.getByText(/kunde inte kontrolleras/)).toBeTruthy();
+    await wait(MINUTE);
+    await enter(code);
+    expect(screen.getByText("Regn på taket")).toBeTruthy();
+  });
+
   it("can be started over by those who have forgotten the code", async () => {
     await start({
       accounts: [connected.accounts[0], bo],
@@ -187,7 +204,9 @@ describe("an unlocked player", () => {
     await wait(LOCK_TIME - 1000);
     const { onStartShouldSetResponderCapture } =
       screen.getByTestId("player").props;
-    expect(onStartShouldSetResponderCapture()).toBe(false);
+    await act(async () => {
+      expect(onStartShouldSetResponderCapture()).toBe(false);
+    });
     await wait(LOCK_TIME - 1000);
     expect(screen.getByText("Regn på taket")).toBeTruthy();
     await wait(1000);
@@ -203,6 +222,44 @@ describe("an unlocked player", () => {
     await push("Dölj spelaren");
     expect(button("Visa spelaren")).toBeTruthy();
     await wait(LOCK_TIME);
+    expect(button(SHOW)).toBeTruthy();
+  });
+
+  it("counts from the last touch, not from when it shrank", async () => {
+    await start({ playerSize: "large" });
+    await renderApp();
+    await unlock();
+    await wait(LARGE_TIME);
+    await wait(LOCK_TIME - LARGE_TIME - 1000);
+    expect(button("Större spelare")).toBeTruthy();
+    await wait(1000);
+    expect(button(SHOW)).toBeTruthy();
+  });
+
+  it("counts a touch where it is hidden", async () => {
+    await start({ playerSize: "mini" });
+    await renderApp();
+    await unlock();
+    await push("Dölj spelaren");
+    await wait(LOCK_TIME - 1000);
+    const { onStartShouldSetResponderCapture } =
+      screen.getByTestId("hidden-player").props;
+    await act(async () => onStartShouldSetResponderCapture());
+    await push("Visa spelaren");
+    await wait(2000);
+    expect(screen.getByText("Regn på taket")).toBeTruthy();
+  });
+
+  it("locks when the code is changed", async () => {
+    await renderApp();
+    await unlock();
+    await act(async () => router.push("/settings/spotify"));
+    await enter(code);
+    await press("Byt kod");
+    await fireEvent.changeText(screen.getByLabelText("Ny kod"), "2580");
+    await press("Spara koden");
+    await act(async () => router.dismissTo("/"));
+    await flush();
     expect(button(SHOW)).toBeTruthy();
   });
 
@@ -297,6 +354,17 @@ describe("the settings", () => {
     await wait(LOCK_TIME);
     expect(screen.getByLabelText("Kod")).toBeTruthy();
     expect(everything()).not.toMatch(secrets);
+  });
+
+  it("stay open for as long as somebody touches them", async () => {
+    await renderApp("/settings/spotify");
+    await enter(code);
+    await wait(LOCK_TIME - 1000);
+    const { onStartShouldSetResponderCapture } =
+      screen.getByTestId("spotify-settings").props;
+    await act(async () => onStartShouldSetResponderCapture());
+    await wait(LOCK_TIME - 1000);
+    expect(screen.getByText("Koppla bort Ada")).toBeTruthy();
   });
 
   it("forget the code with the last account", async () => {

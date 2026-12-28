@@ -15,9 +15,11 @@ jest.mock("@/spotify/use-while-shown", () => {
 
 it("never returns an answer that belonged to another question", async () => {
   const returned: [string, unknown][] = [];
+  let answerBo = () => {};
   const questions = {
     ada: async () => "Adas",
-    bo: async () => "Bos",
+    // Slow, so that there is time to show something else first.
+    bo: () => new Promise((resolve) => (answerBo = () => resolve("Bos"))),
   };
   const { rerender } = await renderHook(
     ({ name }: { name: keyof typeof questions }) => {
@@ -30,6 +32,8 @@ it("never returns an answer that belonged to another question", async () => {
   expect(returned.at(-1)).toEqual(["ada", "Adas"]);
   await rerender({ name: "bo" });
   await act(async () => {});
+  expect(returned.at(-1)).toEqual(["bo", null]);
+  await act(async () => answerBo());
   expect(returned.at(-1)).toEqual(["bo", "Bos"]);
   expect(returned).not.toContainEqual(["bo", "Adas"]);
 });

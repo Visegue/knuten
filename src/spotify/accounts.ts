@@ -149,6 +149,8 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
    * saved one.
    */
   const access = new Map<string, Renewed>();
+  /** The latest try, which counts even if it could not be saved. */
+  let latestTry: Protection | null = null;
   /** The limit belongs to the app ID, whatever is shown and asked for. */
   let limit: { appId: string; retryAt: Date } | null = null;
 
@@ -345,19 +347,25 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
 
     /** Null when only adults use the device. */
     chooseCode: (code: string | null) =>
-      save((current) =>
-        current.accounts.length > 0
-          ? { ...current, protection: { code } }
-          : current,
-      ),
+      save((current) => {
+        if (current.accounts.length === 0) return current;
+        latestTry = null;
+        return { ...current, protection: { code } };
+      }),
     /** One at a time, and wrong ones are saved before anybody is told. */
     tryCode: async (code: string) => {
       let isRight = false;
       try {
         await save((current) => {
-          if (!current.protection) return current;
-          const tried = tryCode(current.protection, code, Date.now());
+          const { protection } = current;
+          if (!protection) return current;
+          const isBehind =
+            latestTry?.code === protection.code &&
+            (latestTry.failures ?? 0) > (protection.failures ?? 0);
+          const known = isBehind && latestTry ? latestTry : protection;
+          const tried = tryCode(known, code, Date.now());
           ({ isRight } = tried);
+          latestTry = tried.protection;
           return { ...current, protection: tried.protection };
         });
       } catch (caught) {
