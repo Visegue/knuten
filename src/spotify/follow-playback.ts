@@ -88,7 +88,10 @@ type Expected = {
   context?: string | undefined;
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
-  /** Set when tracks have been skipped, with what played before. */
+  /**
+   * Set when tracks have been skipped, with the last answer before. An outdated
+   * answer can be behind what Knuten has counted, but not behind that one.
+   */
   otherThan?: Playback | undefined;
   skips?: number;
 };
@@ -123,6 +126,8 @@ function foresee(playback: Playback, command: Command): Playback {
         isPlaying: true,
         context: command.uri,
         position: 0,
+        // It starts with its first track.
+        canSkipPrevious: false,
         device: command.device ? { ...command.device, isActive: true } : device,
       };
     case "volume":
@@ -444,7 +449,7 @@ export function createFollower(
           isPlaying: true,
           context: uri,
           device: device?.id ?? undefined,
-          otherThan: playback ?? undefined,
+          otherThan: known ?? undefined,
           // A skip before it can show another track on the way.
           skips: expected.skips && expected.skips + 1,
         };
@@ -458,7 +463,7 @@ export function createFollower(
           isPlaying: undefined,
           context: undefined,
           sought: undefined,
-          otherThan: playback ?? undefined,
+          otherThan: known ?? undefined,
           // A playlist that has not started yet is a step on the way too.
           skips: (expected.skips ?? (expected.context ? 1 : 0)) + 1,
         };

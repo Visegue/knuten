@@ -205,6 +205,17 @@ it("sees that a track has started over", async () => {
   expect(reads()).toBe(before);
 });
 
+it("waits for the next track when Spotify is behind the count", async () => {
+  await renderApp();
+  await wait(5000);
+  answers.player = { body: { ...playing, progress_ms: 63_500 } };
+  await push("Nästa låt");
+  await wait(300);
+  answers.player = { body: nextTrack };
+  await wait(700);
+  expect(screen.getByText("Sol i maj")).toBeTruthy();
+});
+
 it("does not let an older answer undo a press", async () => {
   await renderApp();
   const release = holdBack("/player");

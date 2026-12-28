@@ -197,6 +197,13 @@ describe("a playlist", () => {
     expect(row("Fredagsmys")).toBeSelected();
   });
 
+  it("starts over when somebody goes back at once", async () => {
+    await renderApp();
+    await choose("Fredagsmys");
+    await push("Bakåt");
+    expect(commands()).toEqual(["PUT play", "PUT seek"]);
+  });
+
   it("starts on the preferred device when nothing plays", async () => {
     await start({ preferredDevice });
     answers.player = nothing;
