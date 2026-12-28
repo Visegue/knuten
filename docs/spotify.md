@@ -74,7 +74,7 @@ From the [design guidelines](https://developer.spotify.com/documentation/design)
 - Show artwork whole and unaltered, with nothing on top, blurred or animated. Round the corners by 4 px on small and medium devices and 8 px on large ones.
 - Show the full Spotify logo, at least 70 px wide, or the icon at 21 px or more where the logo does not fit.
 - Use the green logo only on black or white. On other backgrounds, use the black logo on light colours and the white one on dark. The files in `assets/` come from the [design guidelines](https://developer.spotify.com/documentation/design) and are Spotify's property. Keep half the height of the icon free around it.
-- Link metadata and artwork back to the content in Spotify.
+- Link metadata and artwork back to Spotify. The large player does so with a button of its own, one press away from the mini player. It opens the playlist or album, never the track: on the iPad, a link to a track started it over and went on with its album.
 - Show titles as Spotify provides them. They may be truncated if the whole text can still be reached. A podcast needs both episode and podcast name.
 - Show at most 20 items in a set, and end it with a link to Spotify.
 - Keep Spotify content apart from other services' content.

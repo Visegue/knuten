@@ -18,8 +18,10 @@ export type Playback = {
   /** The artists of a track, or the name of the podcast. */
   subtitle: string | null;
   artwork: string | null;
-  /** Opens the content in Spotify, or only Spotify when it has no address. */
+  /** Tells tracks apart. Opening it can restart the track without its list. */
   link: string;
+  /** Opens the playlist or album it comes from, or only Spotify. */
+  contextLink: string;
   isPlaying: boolean;
   /** Where it plays, or would play if it went on. */
   device: PlaybackDevice | null;
@@ -47,6 +49,12 @@ export type Command =
 
 export const SPOTIFY_HOME = "https://open.spotify.com/";
 
+/** Where to find something in Spotify, or the start page if it has no address. */
+function linkOf(content: Record<string, unknown>): string {
+  const link = asText(asFields(content.external_urls).spotify);
+  return link?.startsWith(SPOTIFY_HOME) ? link : SPOTIFY_HOME;
+}
+
 /** Reads Spotify's answer, or returns null when nothing is playing. */
 export function parsePlayback(body: unknown): Playback | null {
   const answer = asFields(body);
@@ -61,7 +69,7 @@ export function parsePlayback(body: unknown): Playback | null {
   const artists = asList(item.artists).flatMap(
     ({ name }) => asText(name) ?? [],
   );
-  const link = asText(asFields(item.external_urls).spotify);
+  const context = asFields(answer.context);
   const { duration_ms: duration } = item;
   const { progress_ms: progress } = answer;
   const position = typeof progress === "number" ? progress : null;
@@ -74,14 +82,15 @@ export function parsePlayback(body: unknown): Playback | null {
     title: title ?? "",
     subtitle: artists.join(", ") || asText(show.name),
     artwork: chooseArtwork(item.images, album.images, show.images),
-    link: link?.startsWith(SPOTIFY_HOME) ? link : SPOTIFY_HOME,
+    link: linkOf(item),
+    contextLink: linkOf(context),
     isPlaying,
     device,
     canToggle:
       isControllable && disallows[isPlaying ? "pausing" : "resuming"] !== true,
     canSkipNext: isControllable && disallows.skipping_next !== true,
     canSkipPrevious: isControllable && disallows.skipping_prev !== true,
-    context: asText(asFields(answer.context).uri),
+    context: asText(context.uri),
     position,
     remaining:
       typeof duration === "number" && position !== null

@@ -106,8 +106,9 @@ it("shows no player without an account", async () => {
   expect(requests).toHaveLength(0);
 });
 
-it("shows what is playing and opens it in Spotify", async () => {
+it("shows what is playing and opens the large player, not Spotify", async () => {
   const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  open.mockClear();
   await renderApp();
   expect(showsTrack()).toBe(true);
   expect(screen.getByText("Molnen, Åskan")).toBeTruthy();
@@ -117,7 +118,30 @@ it("shows what is playing and opens it in Spotify", async () => {
       "Regn på taket. Molnen, Åskan. Konto Ada. Spelas på Köket",
     ),
   );
-  expect(open).toHaveBeenCalledWith("https://open.spotify.com/track/regn");
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Mindre spelare")).toBeTruthy();
+  // It leads nowhere from there.
+  expect(screen.queryByRole("button", { name: /^Regn på taket/ })).toBeNull();
+  expect(screen.getByLabelText(/^Regn på taket\. Molnen/)).toBeTruthy();
+});
+
+it.each([
+  [
+    "the playlist",
+    {
+      uri: "spotify:playlist:fredag",
+      external_urls: { spotify: "https://open.spotify.com/playlist/fredag" },
+    },
+    "https://open.spotify.com/playlist/fredag",
+  ],
+  ["only Spotify without one", null, "https://open.spotify.com/"],
+])("opens %s from the large player", async (_, context, link) => {
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  answers.player = { body: { ...playing, context } };
+  await writeSpotify(JSON.stringify({ ...connected, playerSize: "large" }));
+  await renderApp();
+  await fireEvent.press(screen.getByLabelText("Öppna Spotify"));
+  expect(open).toHaveBeenLastCalledWith(link);
 });
 
 it("does not let iOS keep the answer or the artwork", async () => {
@@ -465,6 +489,7 @@ describe("reads Spotify's answer", () => {
       subtitle: "Väderpodden",
       artwork: "https://i.scdn.co/image/snow",
       link: "https://open.spotify.com/episode/1",
+      contextLink: "https://open.spotify.com/",
       isPlaying: true,
       device: {
         id: "koket",
@@ -517,10 +542,14 @@ describe("reads Spotify's answer", () => {
         images: [{ url: "file:///etc", width: 300 }],
         external_urls: { spotify: "https://open.spotify.com.example/" },
       },
+      context: {
+        external_urls: { spotify: "https://open.spotify.com.example/" },
+      },
     });
     expect(answer).toMatchObject({
       artwork: null,
       link: "https://open.spotify.com/",
+      contextLink: "https://open.spotify.com/",
     });
   });
 });
