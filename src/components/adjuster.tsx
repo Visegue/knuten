@@ -40,7 +40,7 @@ export function Adjuster({
   /** How far VoiceOver goes at a time. */
   spokenStep: number;
   describe: (value: number) => string;
-  /** Told where the finger is, and null when it has been lifted. */
+  /** Told where the finger is, and null when it has been lifted. Stable. */
   follow: (value: number | null) => void;
   choose: (value: number) => void;
   /** Whether a tap beside the thumb goes there on iOS too. */
@@ -48,8 +48,14 @@ export function Adjuster({
 }) {
   const [dragged, setDragged] = useState<number | null>(null);
   const holdStill = useContext(HoldStill);
-  // It can disappear during a drag, when the track changes.
-  useEffect(() => () => holdStill(false), [holdStill]);
+  useEffect(
+    // It can disappear during a drag, when the track changes.
+    () => () => {
+      holdStill(false);
+      follow(null);
+    },
+    [holdStill, follow],
+  );
   const started = useRef<number | null>(null);
   const drag = (next: number | null) => {
     setDragged(next);

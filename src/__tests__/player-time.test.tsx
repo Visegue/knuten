@@ -17,6 +17,7 @@ import {
   connected,
   fakeSpotify,
   flush,
+  holdBack,
   playing,
   requests,
 } from "@/test-support/spotify";
@@ -201,6 +202,17 @@ it("cannot be dragged any more without Premium", async () => {
     screen.queryByTestId("Tid i låten", { includeHiddenElements: true }),
   ).toBeNull();
   expect(shows("1:12") || shows("1:00")).toBe(true);
+});
+
+it("goes on counting when the slider disappears during a drag", async () => {
+  answers.seek = refuse(403, "PREMIUM_REQUIRED");
+  await renderApp();
+  const release = holdBack("/seek");
+  await letGo(120);
+  await slide("rNCSliderSlidingStart", 120);
+  await slide("rNCSliderValueChange", 150);
+  await release();
+  expect(shows("2:30")).toBe(false);
 });
 
 it("cannot be dragged when Spotify does not allow it", async () => {

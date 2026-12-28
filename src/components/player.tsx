@@ -175,8 +175,11 @@ function OpenPlayer({
   };
   // Spotify only tells when something has been refused. Asked again when the
   // player is opened, since the account can have been upgraded.
-  const [canControl, setCanControl] = useState(true);
-  if (canControl && refusal?.problem === "no-premium") setCanControl(false);
+  const [withoutPremium, setWithoutPremium] = useState<string | null>(null);
+  const canControl = withoutPremium !== account.id;
+  if (canControl && refusal?.problem === "no-premium") {
+    setWithoutPremium(account.id);
+  }
   const playback = state.status === "playback" ? state.playback : null;
   const current = playback?.device ?? null;
   const problem =
