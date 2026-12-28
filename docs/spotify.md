@@ -25,7 +25,7 @@ The [terms](https://developer.spotify.com/terms) let AI tools read Spotify's doc
 | `429`                       | [Too many requests](https://developer.spotify.com/documentation/web-api/concepts/rate-limits). Wait for `Retry-After`                                        |
 | `429` with `QUOTA_EXCEEDED` | The quota is used up. Do not retry automatically. `Retry-After` can be much longer                                                                           |
 
-Spotify does not publish how many requests are allowed.
+Spotify does not publish how many requests are allowed. Knuten asks what is playing every 10 seconds while music plays, when a track ends, and every 30 seconds otherwise. It only asks while the mini player is shown, so nothing is fetched when it is hidden, another page is open or the app is in the background. A `Retry-After` holds for the whole app until the time has passed, whatever is shown or pressed.
 
 ## Accounts and devices
 
@@ -33,12 +33,19 @@ Spotify does not publish how many requests are allowed.
 - [The device list](https://developer.spotify.com/documentation/web-api/reference/get-a-users-available-devices) can miss devices that the Spotify app shows. Devices with `is_restricted` cannot be controlled, and device IDs can change.
 - The home soundbar (`Speaker`) and a computer (`Computer`) can be controlled from the iPad. The [test report](https://github.com/Visegue/knuten/issues/3#issuecomment-8130123456) lists what was tested, and #12 what remains.
 
+## What is playing
+
+- [`/me/player`](https://developer.spotify.com/documentation/web-api/reference/get-information-about-the-users-current-playback) answers `204` when nothing is playing. Without `additional_types=episode` it says nothing about podcasts.
+- An ad has no `item`, only `currently_playing_type`. Local files have no artwork and no address in Spotify.
+- `401` means that the access token has ended early. Renew it and try once more.
+
 ## Showing content
 
 From the [design guidelines](https://developer.spotify.com/documentation/design) and the [policy](https://developer.spotify.com/policy). This is our reading, not legal advice.
 
 - Show artwork whole and unaltered, with nothing on top, blurred or animated. Round the corners by 4 px on small and medium devices and 8 px on large ones.
 - Show the full Spotify logo, at least 70 px wide, or the icon at 21 px or more where the logo does not fit.
+- Use the green logo only on black or white. On other backgrounds, use the black logo on light colours and the white one on dark. The files in `assets/` come from the [design guidelines](https://developer.spotify.com/documentation/design) and are Spotify's property. Keep half the height of the icon free around it.
 - Link metadata and artwork back to the content in Spotify.
 - Show titles as Spotify provides them. They may be truncated if the whole text can still be reached. A podcast needs both episode and podcast name.
 - Show at most 20 items in a set, and end it with a link to Spotify.
@@ -49,4 +56,5 @@ From the [design guidelines](https://developer.spotify.com/documentation/design)
 
 - Tracks and artwork may only be stored temporarily, as far as showing them requires.
 - Everything about an account must be deleted within five days of disconnecting. Knuten promises to do it at once.
-- **Open question:** Expo's `fetch` on iOS uses a shared disk cache and ignores the `cache` option. Requests for personal data send `Cache-Control: no-store`, but it is not verified that iOS obeys it or what Spotify's answers allow.
+- Show artwork with `expo-image` and `cachePolicy="none"`. It then writes nothing to its own cache, and the library underneath, SDWebImage, [refuses the system's disk cache](https://github.com/SDWebImage/SDWebImage/blob/5.21.0/SDWebImage/Core/SDWebImageDownloaderOperation.m#L588-L601). React Native's own `Image` uses the disk cache on iOS, so never use it for artwork.
+- **Open question:** Expo's `fetch` on iOS uses a shared disk cache and ignores the `cache` option, and no JavaScript setting turns that off. Requests for personal data send `Cache-Control: no-store`, but it is not verified that iOS obeys it or what Spotify's answers allow. Apple's [open source version](https://github.com/swiftlang/swift-corelibs-foundation/blob/main/Sources/FoundationNetworking/URLSession/HTTP/HTTPURLProtocol.swift) never saves answers to requests with an `Authorization` header, but iOS uses another, closed one.

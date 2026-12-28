@@ -4,11 +4,14 @@ import {
   useEffect,
   useMemo,
   useState,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { createQueue } from "@/settings/in-order";
+import { requestPlayback, type Playback } from "./playback";
 import {
   SpotifyError,
   logIn,
@@ -17,10 +20,15 @@ import {
   type SpotifyAccount,
 } from "./spotify-login";
 
+/** Hidden is a small button. A larger size is planned. */
+export type PlayerSize = "hidden" | "mini";
+
 type Connection = {
   /** Confidential: Spotify's terms forbid sharing it. Never log it. */
   appId: string | null;
   account: SpotifyAccount | null;
+  /** Belongs to the device, so it is kept when the account is removed. */
+  playerSize?: PlayerSize;
 };
 
 const notConnected: Connection = { appId: null, account: null };
@@ -32,6 +40,13 @@ type SpotifyState = {
   /** The app ID itself is never handed to the views. */
   hasAppId: boolean;
   account: ConnectedAccount | null;
+  playerSize: PlayerSize;
+  setPlayerSize: (playerSize: PlayerSize) => Promise<void>;
+  /**
+   * What the account plays, or null if that is nothing. Throws a SpotifyError,
+   * without asking Spotify, for as long as Spotify has told Knuten to wait.
+   */
+  fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
   /** Uses the saved app ID when none is given. */
   connect: (appId?: string) => Promise<void>;
   /** Throws a SpotifyError if the login no longer works. */
@@ -49,7 +64,10 @@ async function load(): Promise<Connection> {
   return saved ? (JSON.parse(saved) as Connection) : notConnected;
 }
 
-function createActions(show: (connection: Connection) => void) {
+/** An access token this close to its end is replaced before it is used. */
+const RENEWAL_MARGIN = 60_000;
+
+function createActions(show: Dispatch<SetStateAction<Connection>>) {
   const inOrder = createQueue();
   const save = (change: (current: Connection) => Connection) =>
     inOrder(async () => {
@@ -65,53 +83,134 @@ function createActions(show: (connection: Connection) => void) {
     result: ReturnType<typeof renewLogin>;
   } | null = null;
 
-  return {
-    connect: async (input?: string) => {
-      const removalsBefore = removals;
-      const appId = normalizeAppId(input ?? (await load()).appId ?? "");
-      const account = await logIn(appId);
-      await save(() => {
-        if (removals !== removalsBefore) throw new SpotifyError("interrupted");
-        return { appId, account };
-      });
-    },
-    checkLogin: async () => {
-      const { appId, account } = await load();
-      if (!appId || !account) return;
-      // Two renewals at once could make Spotify reject one of them.
-      if (renewal?.refreshToken !== account.refreshToken) {
-        renewal = {
-          refreshToken: account.refreshToken,
-          result: renewLogin(appId, account.refreshToken),
-        };
-      }
-      const current = renewal;
-      try {
-        const { refreshToken } = await current.result;
-        if (refreshToken === account.refreshToken) return;
+  /** In memory only. Used for as long as its refresh token is the saved one. */
+  let access: Awaited<ReturnType<typeof renewLogin>> | null = null;
+  /** Survives changes of size, page and account, as the limit does. */
+  let waitUntil: Date | null = null;
+
+  const isStillConnected = async ({ loggedInAt }: SpotifyAccount) =>
+    (await load()).account?.loggedInAt === loggedInAt;
+
+  const renew = async (
+    appId: string,
+    account: SpotifyAccount,
+  ): Promise<string> => {
+    // Two renewals at once could make Spotify reject one of them.
+    if (renewal?.refreshToken !== account.refreshToken) {
+      renewal = {
+        refreshToken: account.refreshToken,
+        result: renewLogin(appId, account.refreshToken),
+      };
+    }
+    const current = renewal;
+    try {
+      const renewed = await current.result;
+      const { accessToken, refreshToken } = renewed;
+      if (refreshToken !== account.refreshToken) {
         await save((latest) =>
           // The account may have been disconnected or replaced in the meantime.
           latest.account?.refreshToken === account.refreshToken
             ? { ...latest, account: { ...latest.account, refreshToken } }
             : latest,
         );
-      } finally {
-        if (renewal === current) renewal = null;
+      }
+      if (await isStillConnected(account)) access = renewed;
+      return accessToken;
+    } finally {
+      if (renewal === current) renewal = null;
+    }
+  };
+
+  /** Makes a request for the account, with a new access token if needed. */
+  const asAccount = async <Result,>(
+    ask: (accessToken: string) => Promise<Result>,
+  ): Promise<Result> => {
+    const { appId, account } = await load();
+    if (!appId || !account) throw new SpotifyError("interrupted");
+    const checkAccount = async () => {
+      if (!(await isStillConnected(account))) {
+        throw new SpotifyError("interrupted");
+      }
+    };
+    const askWithNewToken = async () => {
+      // The refresh token may have been replaced since the account was read.
+      const latest = (await load()).account ?? account;
+      const accessToken = await renew(appId, latest);
+      await checkAccount();
+      return ask(accessToken);
+    };
+
+    const saved =
+      access?.refreshToken === account.refreshToken &&
+      access.expiresAt - RENEWAL_MARGIN > Date.now()
+        ? access
+        : null;
+    let result: Result;
+    try {
+      result = await (saved ? ask(saved.accessToken) : askWithNewToken());
+    } catch (caught) {
+      const isRefused =
+        caught instanceof SpotifyError && caught.problem === "expired";
+      if (!saved || !isRefused) throw caught;
+      // Spotify can end an access token early. A new one is tried only once.
+      if (access === saved) access = null;
+      result = await askWithNewToken();
+    }
+    await checkAccount();
+    return result;
+  };
+
+  return {
+    setPlayerSize: async (playerSize: PlayerSize) => {
+      // Shown at once, and until the app closes even if it cannot be saved.
+      show((current) => ({ ...current, playerSize }));
+      await save((current) => ({ ...current, playerSize }));
+    },
+    fetchPlayback: async (signal: AbortSignal) => {
+      if (waitUntil && waitUntil.getTime() > Date.now()) {
+        throw new SpotifyError("busy", waitUntil);
+      }
+      try {
+        return await asAccount((accessToken) =>
+          requestPlayback(accessToken, signal),
+        );
+      } catch (caught) {
+        if (caught instanceof SpotifyError && caught.retryAt) {
+          waitUntil = caught.retryAt;
+        }
+        throw caught;
       }
     },
-    disconnect: () => {
-      removals += 1;
-      return save((current) => ({ ...current, account: null }));
+    connect: async (input?: string) => {
+      const removalsBefore = removals;
+      const appId = normalizeAppId(input ?? (await load()).appId ?? "");
+      const account = await logIn(appId);
+      await save((current) => {
+        if (removals !== removalsBefore) throw new SpotifyError("interrupted");
+        return { ...current, appId, account };
+      });
     },
-    removeAppId: () => {
+    checkLogin: async () => {
+      const { appId, account } = await load();
+      if (!appId || !account) return;
+      await renew(appId, account);
+    },
+    disconnect: async () => {
       removals += 1;
-      return save(() => notConnected);
+      await save((current) => ({ ...current, account: null }));
+      access = null;
+    },
+    removeAppId: async () => {
+      removals += 1;
+      await save((current) => ({ ...current, ...notConnected }));
+      access = null;
     },
   };
 }
 
 export function SpotifyProvider({ children }: { children: ReactNode }) {
-  const [{ appId, account }, show] = useState(notConnected);
+  const [{ appId, account, playerSize = "mini" }, show] =
+    useState(notConnected);
   const [actions] = useState(() => createActions(show));
 
   useEffect(() => {
@@ -134,8 +233,9 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
         name: account.name,
         loggedInAt: account.loggedInAt,
       },
+      playerSize,
     }),
-    [actions, appId, account],
+    [actions, appId, account, playerSize],
   );
   return <SpotifyContext value={value}>{children}</SpotifyContext>;
 }

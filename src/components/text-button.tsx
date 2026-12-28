@@ -6,16 +6,23 @@ type Props = {
   label: string;
   onPress: () => void;
   isDestructive?: boolean;
+  isOnDark?: boolean;
 };
 
-export function TextButton({ label, onPress, isDestructive }: Props) {
+export function TextButton({ label, onPress, isDestructive, isOnDark }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       style={styles.button}
     >
-      <Text style={[styles.label, isDestructive && styles.destructive]}>
+      <Text
+        style={[
+          styles.label,
+          isDestructive && styles.destructive,
+          isOnDark && styles.onDark,
+        ]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -35,4 +42,5 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   destructive: { color: colors.danger },
+  onDark: { color: colors.onColor },
 });

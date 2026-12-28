@@ -13,8 +13,13 @@ import type {
 } from "@/calendar/calendar-source";
 import { sampleFamily } from "@/calendar/sample-calendar-source";
 import type { CalendarEvent } from "@/domain/event";
+import { SpotifyProvider } from "@/spotify/spotify-provider";
 import FamilyScreen from "../app/index";
 import MemberScreen from "../app/member/[id]";
+
+jest.mock("@/settings/device-storage", () =>
+  jest.requireActual("@/settings/device-storage.web"),
+);
 
 const events: CalendarEvent[] = [
   {
@@ -45,7 +50,9 @@ async function renderApp(source: CalendarSource) {
     {
       _layout: () => (
         <CalendarProvider source={source} family={sampleFamily}>
-          <Slot />
+          <SpotifyProvider>
+            <Slot />
+          </SpotifyProvider>
         </CalendarProvider>
       ),
       index: FamilyScreen,
