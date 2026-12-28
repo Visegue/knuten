@@ -94,70 +94,101 @@ export function Controls({
 export function NowPlaying({
   playback,
   account,
-  isLarge = false,
+  enlarge,
 }: {
   playback: Playback;
   account: ConnectedAccount;
-  isLarge?: boolean;
+  /** Opens the large player. Missing when it is already open. */
+  enlarge?: (() => void) | undefined;
 }) {
   const { isTablet } = useLayout();
-  const { kind, subtitle, artwork, link, isPlaying, device } = playback;
+  const { kind, subtitle, artwork, contextLink, isPlaying, device } = playback;
   const title = kind === "described" ? playback.title : undescribed[kind];
   const activity = isPlaying ? "Spelas" : "Pausad";
   const where = device ? `${activity} på ${device.name}` : activity;
   const artworkStyle = isTablet ? styles.artworkLarge : styles.artwork;
 
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={[title, subtitle, `Konto ${account.name}`, where]
-        .filter(Boolean)
-        .join(". ")}
-      accessibilityHint="Öppnar Spotify"
-      onPress={() => openLink(link)}
-      style={styles.nowPlaying}
-    >
-      {artwork && (
-        <Artwork
-          // The old artwork would otherwise stay until the new one has loaded.
-          key={artwork}
-          source={artwork}
-          // iOS would otherwise keep every artwork on the device.
-          cachePolicy="none"
-          contentFit="contain"
-          style={[artworkStyle, isLarge && styles.artworkInLarge]}
-        />
-      )}
-      <View style={styles.texts}>
+  // The large player has room to scroll, so everything can be read there.
+  const lines = enlarge ? 2 : undefined;
+
+  const cover = artwork && (
+    <Artwork
+      // The old artwork would otherwise stay until the new one has loaded.
+      key={artwork}
+      source={artwork}
+      // iOS would otherwise keep every artwork on the device.
+      cachePolicy="none"
+      contentFit="contain"
+      style={[artworkStyle, !enlarge && styles.artworkInLarge]}
+    />
+  );
+  const texts = (
+    <>
+      <Text
+        maxFontSizeMultiplier={LARGEST_TEXT}
+        numberOfLines={lines}
+        style={[styles.title, isTablet && styles.titleLarge]}
+      >
+        {title}
+      </Text>
+      {subtitle && (
         <Text
           maxFontSizeMultiplier={LARGEST_TEXT}
-          numberOfLines={2}
-          style={[styles.title, isTablet && styles.titleLarge]}
+          numberOfLines={lines}
+          style={[styles.subtitle, isTablet && styles.subtitleLarge]}
         >
-          {title}
+          {subtitle}
         </Text>
-        {subtitle && (
-          <Text
-            maxFontSizeMultiplier={LARGEST_TEXT}
-            numberOfLines={2}
-            style={[styles.subtitle, isTablet && styles.subtitleLarge]}
-          >
-            {subtitle}
-          </Text>
-        )}
-        <View style={[styles.source, !isTablet && styles.sourceWithIcon]}>
-          {!isTablet && <SpotifyLogo isIcon />}
-          <Text
-            maxFontSizeMultiplier={LARGEST_TEXT}
-            numberOfLines={2}
-            style={styles.details}
-          >
-            {account.name} · {where}
-          </Text>
-        </View>
+      )}
+      <View style={[styles.source, !isTablet && styles.sourceWithIcon]}>
+        {!isTablet && <SpotifyLogo isIcon />}
+        <Text
+          maxFontSizeMultiplier={LARGEST_TEXT}
+          numberOfLines={lines}
+          style={styles.details}
+        >
+          {account.name} · {where}
+        </Text>
       </View>
-      {isTablet && <SpotifyLogo isIcon={false} />}
-    </Pressable>
+    </>
+  );
+  const logo = isTablet && <SpotifyLogo isIcon={false} />;
+  const description = [title, subtitle, `Konto ${account.name}`, where]
+    .filter(Boolean)
+    .join(". ");
+
+  if (enlarge) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={description}
+        accessibilityHint="Öppnar den stora spelaren"
+        onPress={enlarge}
+        style={styles.nowPlaying}
+      >
+        {cover}
+        <View style={styles.texts}>{texts}</View>
+        {logo}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={styles.nowPlaying}>
+      {cover}
+      <View style={styles.texts}>
+        <View accessible accessibilityLabel={description} style={styles.group}>
+          {texts}
+        </View>
+        {/* Not to the track, which would start over without its playlist. */}
+        <TextButton
+          isOnDark
+          label="Öppna Spotify"
+          maxFontSizeMultiplier={LARGEST_TEXT}
+          onPress={() => openLink(contextLink)}
+        />
+      </View>
+      {logo}
+    </View>
   );
 }
 
@@ -270,6 +301,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     minHeight: touchTarget,
   },
+  group: { gap: 2 },
   // Spotify asks for these corners on phones and on tablets.
   artwork: { borderRadius: 4, height: 64, width: 64 },
   artworkLarge: { borderRadius: 8, height: 80, width: 80 },

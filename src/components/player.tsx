@@ -41,6 +41,7 @@ function Contents({
   press,
   account,
   isLarge,
+  enlarge,
   choosePlaylist,
 }: {
   state: PlaybackState;
@@ -48,6 +49,7 @@ function Contents({
   press: Press;
   account: ConnectedAccount;
   isLarge: boolean;
+  enlarge: () => void;
   choosePlaylist: () => void;
 }) {
   const router = useRouter();
@@ -79,7 +81,7 @@ function Contents({
         <NowPlaying
           playback={state.playback}
           account={account}
-          isLarge={isLarge}
+          enlarge={isLarge ? undefined : enlarge}
         />
       );
     case "problem": {
@@ -177,6 +179,7 @@ function OpenPlayer({
       press={press}
       account={account}
       isLarge={isLarge}
+      enlarge={() => change("large")}
       choosePlaylist={() => choose("playlists")}
     />
   );
