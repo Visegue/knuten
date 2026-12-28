@@ -20,7 +20,7 @@ There is no Knuten server. External services own the data and each device fetche
 - Calendar links are secrets. Never show a saved link or include one in logs or errors. Throw `CalendarLinkError`, which carries no link.
 - App IDs and Spotify logins are secrets too. Throw `SpotifyError`, which carries neither. Never log answers from Spotify or give them to AI tools, since its terms forbid it.
 - Test with the invented calendars in `src/test-support/ical-fixtures.ts` and the invented Spotify answers in `src/test-support/spotify.ts`.
-- The app runs in Hermes, which lacks some newer JavaScript, such as `toSorted`. The tests and the web build run in engines that have it, so `src/test-support/like-hermes.ts` removes it from the tests.
+- The app runs in Hermes, which lacks some newer JavaScript, such as `toSorted`. The tests and the web build run in engines that have it, so `lib` in `tsconfig.json` stops at ES2022. Before using anything newer, check that the Hermes version in React Native has it.
 - The app must run in Expo Go. Before adding a native module, check that Expo Go includes it.
 - Install Expo and React Native packages with `npx expo install <package>` so that versions match the SDK.
 - `ios/` and `android/` are generated. Configure native behaviour in `app.json`.
@@ -31,7 +31,7 @@ There is no Knuten server. External services own the data and each device fetche
 ## Definition of done
 
 - `pnpm check` passes. It checks for private calendar links and runs formatting, lint, type checking, tests and the web build in parallel.
-- `npx expo-doctor` passes after dependency or `app.json` changes.
+- `pnpm exec expo-doctor` passes after dependency or `app.json` changes. CI runs it then too.
 - UI changes are checked in landscape tablet and phone sizes with `pnpm screenshots`. Add a scene to `scripts/screenshots.mjs` for each new state.
 
 ## Agent skills

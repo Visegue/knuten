@@ -34,6 +34,7 @@
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
+    "expo-doctor": "^1.21.9",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.18",
     "oxlint": "^1.99.0",
