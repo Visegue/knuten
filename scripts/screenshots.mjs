@@ -187,13 +187,13 @@ const scenes = [
   },
   {
     name: "spotify-connected",
-    path: "/settings/spotify",
+    path: "/settings/spotify/account/ada",
     spotify: connected,
     shows: "Kontot är kopplat",
   },
   {
     name: "spotify-expired",
-    path: "/settings/spotify",
+    path: "/settings/spotify/account/ada",
     spotify: connected,
     answers: {
       "accounts.spotify.com/api/token": {
@@ -205,7 +205,7 @@ const scenes = [
   },
   {
     name: "spotify-offline",
-    path: "/settings/spotify",
+    path: "/settings/spotify/account/ada",
     spotify: connected,
     answers: { "accounts.spotify.com/api/token": null },
     shows: "gick inte att nå",
@@ -239,7 +239,7 @@ const scenes = [
     name: "spotify-accounts",
     path: "/settings/spotify",
     spotify: JSON.stringify(several),
-    shows: "Fler konton",
+    shows: "Lägg till konto",
   },
   {
     name: "code-question",
@@ -282,8 +282,15 @@ const scenes = [
     shows: "Fel kod för många gånger",
   },
   {
+    name: "spotify-add",
+    path: "/settings/spotify/add",
+    spotify: connected,
+    press: "Kontot är tillagt, fortsätt",
+    shows: "2. Logga in med kontot",
+  },
+  {
     name: "spotify-login-again",
-    path: "/settings/spotify",
+    path: "/settings/spotify/account/bo",
     spotify: JSON.stringify(several),
     press: "Logga in igen",
     shows: "Logga in igen med Bo",

@@ -338,7 +338,7 @@ describe("the settings", () => {
     expect(screen.queryByText(/Koppla|app-id|Byt kod|Stäng av/)).toBeNull();
     expect(requests).toEqual([]);
     await enter(code);
-    expect(screen.getByText("Koppla bort Ada")).toBeTruthy();
+    expect(screen.getByText("Ada")).toBeTruthy();
     await press("Byt kod");
     await fireEvent.changeText(screen.getByLabelText("Ny kod"), "2580");
     await press("Spara koden");
@@ -346,6 +346,35 @@ describe("the settings", () => {
     await press("Stäng av koden");
     await press("Ja, ta bort");
     expect((await saved()).protection).toEqual({ code: null });
+  });
+
+  it.each(["/settings/spotify/account/ada", "/settings/spotify/add"])(
+    "ask for the code at %s too",
+    async (page) => {
+      await renderApp(page);
+      expect(everything()).not.toMatch(secrets);
+      expect(screen.queryByText(/Koppla|User Management|villkor/)).toBeNull();
+      expect(requests).toEqual([]);
+      await enter(code);
+      expect(
+        screen.getByText(/^(Koppla bort Ada|Öppna Spotifys sida)$/),
+      ).toBeTruthy();
+    },
+  );
+
+  it("ask only once for all of their pages, until they are left", async () => {
+    await renderApp("/settings/spotify");
+    await enter(code);
+    await fireEvent.press(screen.getByText("Ada"));
+    expect(screen.getByText("Koppla bort Ada")).toBeTruthy();
+    await press("‹ Spotify");
+    await press("Lägg till konto");
+    expect(screen.getByText("Öppna Spotifys sida")).toBeTruthy();
+    await act(async () => router.dismissTo("/"));
+    await flush();
+    await act(async () => router.push("/settings/spotify"));
+    expect(screen.getByLabelText("Kod")).toBeTruthy();
+    expect(everything()).not.toMatch(secrets);
   });
 
   it("ask again after a while", async () => {
@@ -364,12 +393,13 @@ describe("the settings", () => {
       screen.getByTestId("spotify-settings").props;
     await act(async () => onStartShouldSetResponderCapture());
     await wait(LOCK_TIME - 1000);
-    expect(screen.getByText("Koppla bort Ada")).toBeTruthy();
+    expect(screen.getByText("Ada")).toBeTruthy();
   });
 
   it("forget the code with the last account", async () => {
     await renderApp("/settings/spotify");
     await enter(code);
+    await fireEvent.press(screen.getByText("Ada"));
     await press("Koppla bort Ada");
     await press("Ja, ta bort");
     await flush();

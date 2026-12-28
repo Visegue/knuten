@@ -31,6 +31,9 @@ export const MOST_ACCOUNTS = 6;
 /** Hidden is a small button. Large leaves room for lists and volume. */
 export type PlayerSize = "hidden" | "mini" | "large";
 
+/** Whose account a login was for. */
+export type Connected = { id: string; name: string; isNew: boolean };
+
 /** What is saved in the Keychain. */
 export type Connection = {
   /** Confidential: Spotify's terms forbid sharing it. Never log it. */
@@ -400,7 +403,7 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
           ? { ...current, activeId: id }
           : current,
       ),
-    connect: (input?: string) =>
+    connect: (input?: string): Promise<Connected> =>
       reporting({ area: "spotify-login", step: "connect" }, async () => {
         const removedBefore = removed.length;
         const appId = normalizeAppId(input ?? (await read()).appId ?? "");
@@ -426,7 +429,7 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
             activeId: activeId ?? id,
           };
         });
-        return { name, isNew };
+        return { id, name, isNew };
       }),
     checkLogin: (id: string) =>
       reporting({ area: "spotify-login", step: "check-login" }, async () => {

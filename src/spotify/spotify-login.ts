@@ -6,6 +6,8 @@ import { describeError } from "@/diagnostics/describe-error";
 import { KnutenError, type ErrorFacts } from "@/diagnostics/knuten-error";
 
 /** Must match the address registered with Spotify exactly. */
+/** Where the family's app ID and its users are managed. */
+export const DASHBOARD = "https://developer.spotify.com/dashboard";
 export const REDIRECT_URI = "knuten://spotify";
 
 /** What the player needs: see and control the music, and list playlists. */
