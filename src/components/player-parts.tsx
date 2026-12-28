@@ -1,0 +1,258 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Image as Artwork } from "expo-image";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+
+import type { Command, Playback } from "@/spotify/playback";
+import type { ConnectedAccount } from "@/spotify/spotify-provider";
+import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
+import { useLayout } from "@/theme/use-layout";
+import { openLink } from "./open-link";
+import { TextButton, type IconName } from "./text-button";
+
+/** Lets text grow for those who need it without covering the calendar. */
+export const LARGEST_TEXT = 1.8;
+
+/** The whole logo, or only the icon where it does not fit. */
+export function SpotifyLogo({ isIcon }: { isIcon: boolean }) {
+  return (
+    <Image
+      accessibilityLabel="Spotify"
+      source={
+        isIcon
+          ? require("../../assets/spotify-icon-white.png")
+          : require("../../assets/spotify-logo-white.png")
+      }
+      style={isIcon ? styles.icon : styles.logo}
+    />
+  );
+}
+
+const undescribed: Record<Exclude<Playback["kind"], "described">, string> = {
+  ad: "Reklam",
+  unknown: "Spelar något som Spotify inte beskriver",
+};
+
+export type Press = (command: Command) => void;
+
+export function PlayerButton({
+  label,
+  icon,
+  isEnabled = true,
+  onPress,
+}: {
+  label: string;
+  icon: IconName;
+  isEnabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !isEnabled }}
+      disabled={!isEnabled}
+      onPress={onPress}
+      style={[styles.control, !isEnabled && styles.controlDisabled]}
+    >
+      <Ionicons name={icon} size={28} color={colors.onColor} />
+    </Pressable>
+  );
+}
+
+export function Controls({
+  playback,
+  press,
+}: {
+  playback: Playback;
+  press: Press;
+}) {
+  const { isPlaying, canToggle, canSkipNext, canSkipPrevious } = playback;
+  return (
+    <View style={styles.controls}>
+      <PlayerButton
+        label="Föregående låt"
+        icon="play-skip-back"
+        isEnabled={canSkipPrevious}
+        onPress={() => press({ type: "previous" })}
+      />
+      <PlayerButton
+        label={isPlaying ? "Pausa" : "Spela"}
+        icon={isPlaying ? "pause" : "play"}
+        isEnabled={canToggle}
+        onPress={() => press({ type: isPlaying ? "pause" : "play" })}
+      />
+      <PlayerButton
+        label="Nästa låt"
+        icon="play-skip-forward"
+        isEnabled={canSkipNext}
+        onPress={() => press({ type: "next" })}
+      />
+    </View>
+  );
+}
+
+export function NowPlaying({
+  playback,
+  account,
+  isLarge = false,
+}: {
+  playback: Playback;
+  account: ConnectedAccount;
+  isLarge?: boolean;
+}) {
+  const { isTablet } = useLayout();
+  const { kind, subtitle, artwork, link, isPlaying, device } = playback;
+  const title = kind === "described" ? playback.title : undescribed[kind];
+  const activity = isPlaying ? "Spelas" : "Pausad";
+  const where = device ? `${activity} på ${device.name}` : activity;
+  const artworkStyle = isTablet ? styles.artworkLarge : styles.artwork;
+
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={[title, subtitle, `Konto ${account.name}`, where]
+        .filter(Boolean)
+        .join(". ")}
+      accessibilityHint="Öppnar Spotify"
+      onPress={() => openLink(link)}
+      style={styles.nowPlaying}
+    >
+      {artwork && (
+        <Artwork
+          // The old artwork would otherwise stay until the new one has loaded.
+          key={artwork}
+          source={artwork}
+          // iOS would otherwise keep every artwork on the device.
+          cachePolicy="none"
+          contentFit="contain"
+          style={[artworkStyle, isLarge && styles.artworkInLarge]}
+        />
+      )}
+      <View style={styles.texts}>
+        <Text
+          maxFontSizeMultiplier={LARGEST_TEXT}
+          numberOfLines={2}
+          style={[styles.title, isTablet && styles.titleLarge]}
+        >
+          {title}
+        </Text>
+        {subtitle && (
+          <Text
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            numberOfLines={2}
+            style={[styles.subtitle, isTablet && styles.subtitleLarge]}
+          >
+            {subtitle}
+          </Text>
+        )}
+        <View style={[styles.source, !isTablet && styles.sourceWithIcon]}>
+          {!isTablet && <SpotifyLogo isIcon />}
+          <Text
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            numberOfLines={2}
+            style={styles.details}
+          >
+            {account.name} · {where}
+          </Text>
+        </View>
+      </View>
+      {isTablet && <SpotifyLogo isIcon={false} />}
+    </Pressable>
+  );
+}
+
+export function Message({
+  text,
+  isProblem = false,
+  actions = [],
+}: {
+  text: string;
+  isProblem?: boolean;
+  actions?: { label: string; onPress: () => void }[];
+}) {
+  const { isTablet } = useLayout();
+  return (
+    <View style={styles.message}>
+      <SpotifyLogo isIcon={!isTablet} />
+      <View style={styles.messageTexts}>
+        <Text
+          accessibilityRole={isProblem ? "alert" : undefined}
+          maxFontSizeMultiplier={LARGEST_TEXT}
+          style={styles.subtitle}
+        >
+          {text}
+        </Text>
+        {actions.map(({ label, onPress }) => (
+          <TextButton
+            key={label}
+            isOnDark
+            label={label}
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            onPress={onPress}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  controls: {
+    alignSelf: "center",
+    columnGap: spacing.sm,
+    flexDirection: "row",
+  },
+  control: {
+    alignItems: "center",
+    height: 56,
+    justifyContent: "center",
+    width: 56,
+  },
+  controlDisabled: { opacity: 0.35 },
+  nowPlaying: {
+    alignItems: "center",
+    columnGap: spacing.sm + spacing.xs,
+    flex: 1,
+    flexDirection: "row",
+    minHeight: touchTarget,
+  },
+  // Spotify asks for these corners on phones and on tablets.
+  artwork: { borderRadius: 4, height: 64, width: 64 },
+  artworkLarge: { borderRadius: 8, height: 80, width: 80 },
+  artworkInLarge: { height: 128, width: 128 },
+  texts: { flex: 1, gap: 2 },
+  title: { color: colors.onColor, fontFamily: fonts.bold, fontSize: 17 },
+  titleLarge: { fontSize: 22 },
+  subtitle: { color: colors.onColor, fontFamily: fonts.regular, fontSize: 16 },
+  subtitleLarge: { fontSize: 18 },
+  source: {
+    alignItems: "center",
+    columnGap: spacing.sm + spacing.xs,
+    flexDirection: "row",
+  },
+  // With the gap between the texts, this is half the height of the icon.
+  sourceWithIcon: { marginTop: 10 },
+  details: {
+    color: colors.onPlayerMuted,
+    flexShrink: 1,
+    fontFamily: fonts.regular,
+    fontSize: 15,
+  },
+  // Spotify's smallest sizes are 70 for the logo and 21 for the icon. Nothing
+  // may come closer than half the height of the icon.
+  logo: { height: 26, marginHorizontal: spacing.sm, width: 95 },
+  icon: { height: 24, width: 24 },
+  message: {
+    alignItems: "center",
+    columnGap: spacing.md,
+    flex: 1,
+    flexDirection: "row",
+  },
+  messageTexts: {
+    alignItems: "center",
+    columnGap: spacing.md,
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+});

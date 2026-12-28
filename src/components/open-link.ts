@@ -8,3 +8,10 @@ export function openLink(link: string): void {
     reportError(caught, { area: "app", step: "open-link" }),
   );
 }
+
+/** Resolves to false if the Spotify app is not installed on this device. */
+export const openSpotifyApp = (): Promise<boolean> =>
+  Linking.openURL("spotify:").then(
+    () => true,
+    () => false,
+  );

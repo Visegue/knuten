@@ -14,13 +14,14 @@ export default function FamilyScreen() {
   const { now, today, events, family } = useCalendar();
   const { isTablet } = useLayout();
   const router = useRouter();
-  const { account } = useSpotify();
+  const { account, playerSize } = useSpotify();
 
   return (
     <CalendarScreen
       events={events}
       threads={family}
       footer={account && <Player account={account} />}
+      isCovered={account !== null && playerSize === "large" && !isTablet}
       header={
         <View style={styles.header}>
           <Text style={[styles.clock, isTablet && styles.clockLarge]}>

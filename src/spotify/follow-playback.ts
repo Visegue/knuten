@@ -19,10 +19,17 @@ export type PlaybackState =
   | { status: "playback"; playback: Playback }
   | { status: "problem"; problem: SpotifyProblem; retryAt: Date | null };
 
+/** Why a command did nothing. */
+export type Refusal = {
+  problem: SpotifyProblem;
+  /** The name of the playback device that was asked for, if one was. */
+  device: string | null;
+};
+
 export type PlayerView = {
   state: PlaybackState;
-  /** Why the last command did nothing, for a short while. */
-  refusal: SpotifyProblem | null;
+  /** About the last command, for a short while. */
+  refusal: Refusal | null;
 };
 
 export const loading: PlayerView = {
@@ -49,15 +56,53 @@ function nextUpdate(playback: Playback | null): number {
 const stateOf = (playback: Playback | null): PlaybackState =>
   playback ? { status: "playback", playback } : { status: "nothing" };
 
-const isToggle = (command: Command) =>
-  command === "play" || command === "pause";
+const isToggle = ({ type }: Command) => type === "play" || type === "pause";
+const isSkip = ({ type }: Command) => type === "next" || type === "previous";
+/** Only the last one of these matters when several are waiting. */
+const isReplacedBy = (command: Command, other: Command) =>
+  isToggle(command) ? isToggle(other) : command.type === other.type;
+
+/** Speakers round the volume to steps of their own. */
+const VOLUME_MARGIN = 4;
 
 type Expected = {
-  isPlaying?: boolean;
+  isPlaying?: boolean | undefined;
+  device?: string | null;
+  volume?: number | undefined;
+  /** The volume before it was changed. */
+  volumeBefore?: number | null | undefined;
   /** Set when tracks have been skipped, with what played before. */
-  otherThan?: Playback;
+  otherThan?: Playback | undefined;
   skips?: number;
 };
+
+/** What a command should lead to, before Spotify has answered. */
+function foresee(playback: Playback, command: Command): Playback {
+  const { device } = playback;
+  switch (command.type) {
+    case "play":
+    case "pause":
+      return {
+        ...playback,
+        isPlaying: command.type === "play",
+        canToggle: true,
+      };
+    case "start":
+    case "move":
+      return {
+        ...playback,
+        isPlaying: playback.isPlaying || command.type === "start",
+        device: { ...command.device, isActive: true },
+      };
+    case "volume":
+      return {
+        ...playback,
+        device: device && { ...device, volume: command.percent },
+      };
+    default:
+      return playback;
+  }
+}
 
 type Source = {
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
@@ -88,7 +133,7 @@ export function createFollower(
   /** What the answers should show once Spotify has caught up. */
   let expected: Expected = {};
   /** The last command since then, if it was to play or pause. */
-  let sent: Command | null = null;
+  let sent: Command["type"] | null = null;
   /** Whether Spotify has accepted a command that may not show yet. */
   let isSettling = false;
   /** Counts starts, so that a command from before a stop changes nothing. */
@@ -105,10 +150,18 @@ export function createFollower(
   };
 
   const hasCaughtUp = (playback: Playback | null): boolean => {
-    const { isPlaying, otherThan } = expected;
+    const { isPlaying, otherThan, device, volume, volumeBefore } = expected;
     if (!playback) return isPlaying === false;
     if (isPlaying !== undefined && isPlaying !== playback.isPlaying) {
       return false;
+    }
+    if (device !== undefined && device !== playback.device?.id) return false;
+    if (volume !== undefined) {
+      const actual = playback.device?.volume;
+      if (typeof actual !== "number") return false;
+      if (Math.abs(actual - volume) > VOLUME_MARGIN) return false;
+      // A small step is within the margin before it has been taken.
+      if (actual === volumeBefore && actual !== volume) return false;
     }
     if (!otherThan) return true;
     return (
@@ -179,13 +232,13 @@ export function createFollower(
     schedule(delay, () => void read());
   };
 
-  const explain = (problem: SpotifyProblem) => {
+  const explain = (refusal: Refusal) => {
     clearTimeout(noticeTimer);
-    update({ refusal: problem });
+    update({ refusal });
     noticeTimer = setTimeout(() => update({ refusal: null }), NOTICE_TIME);
   };
 
-  /** False if the answer is not wanted any more or never came. */
+  /** False if the answer is not wanted any more or shows a problem. */
   const readForRecovery = async (): Promise<boolean> => {
     const reading = read();
     const mine = latest;
@@ -201,15 +254,14 @@ export function createFollower(
   /** Shows what is really playing after a command that failed. */
   const recover = async (caught: unknown, command: Command) => {
     const wanted = expected;
-    const hasDroppedSkip = waiting.some((other) => !isToggle(other));
+    const hasDropped = waiting.some((other) => !isToggle(other));
     waiting = [];
     expected = {};
     sent = null;
     const { problem } =
       caught instanceof SpotifyError ? caught : new SpotifyError("failed");
     // Pressing play is refused when the music already plays.
-    const canBeDone =
-      problem === "refused" && isToggle(command) && !hasDroppedSkip;
+    const canBeDone = problem === "refused" && isToggle(command) && !hasDropped;
     const isUncertain = canBeDone && isSettling;
     update({ state: stateOf(known) });
 
@@ -217,7 +269,9 @@ export function createFollower(
     const judge = () => {
       const isDone =
         canBeDone && wanted.isPlaying === (known?.isPlaying ?? false);
-      if (!isDone) explain(problem);
+      if (isDone) return;
+      const isForDevice = command.type === "move" || command.type === "start";
+      explain({ problem, device: isForDevice ? command.device.name : null });
     };
     const isLost = failures > 0;
     if (!isUncertain || isLost) judge();
@@ -237,9 +291,11 @@ export function createFollower(
       while ((next = waiting.shift())) {
         // Spotify does not promise to keep the order of commands sent together.
         // oxlint-disable-next-line no-await-in-loop
-        if (next !== sent) await sendCommand(next);
+        if (next.type !== sent) await sendCommand(next);
         if (run !== current) return;
-        sent = isToggle(next) ? next : null;
+        if (isToggle(next)) sent = next.type;
+        // Skipping can start the music, and so can Spotify when it moves.
+        else if (next.type !== "volume") sent = null;
         isSettling = true;
       }
       isSending = false;
@@ -276,31 +332,49 @@ export function createFollower(
     },
     press(command: Command) {
       const { state } = view;
-      if (!latest || state.status !== "playback") return;
+      const playback = state.status === "playback" ? state.playback : null;
+      const isStart = command.type === "play" || command.type === "start";
+      const canStart = state.status === "nothing" && isStart;
+      if (!latest || (!playback && !canStart)) return;
       // An answer from before the command would show the wrong thing.
       latest.abort();
       clearTimeout(timer);
       clearTimeout(noticeTimer);
-      const { playback } = state;
-      if (isToggle(command)) {
-        const isPlaying = command === "play";
-        // Only the last of several quick presses matters.
-        waiting = waiting.filter((other) => !isToggle(other));
-        waiting.push(command);
-        expected = { ...expected, isPlaying };
-        update({
-          state: stateOf({ ...playback, isPlaying, canToggle: true }),
-          refusal: null,
-        });
-      } else {
-        waiting.push(command);
+      waiting = waiting.filter(
+        (other) => isSkip(other) || !isReplacedBy(command, other),
+      );
+      waiting.push(command);
+      if (isStart || command.type === "pause") {
+        expected = { ...expected, isPlaying: isStart };
+      }
+      if (command.type === "move" || command.type === "start") {
+        const { id } = command.device;
+        // The volume belonged to the other device.
+        expected = {
+          ...expected,
+          device: id,
+          volume: undefined,
+          volumeBefore: undefined,
+        };
+      } else if (command.type === "volume") {
+        const { volumeBefore = playback?.device?.volume } = expected;
+        expected = { ...expected, volume: command.percent, volumeBefore };
+      } else if (isSkip(command)) {
         // Skipping can also start music that is paused.
         expected = {
-          otherThan: playback,
+          ...expected,
+          isPlaying: undefined,
+          otherThan: playback ?? undefined,
           skips: (expected.skips ?? 0) + 1,
         };
-        update({ refusal: null });
       }
+      update({
+        // What will start is not known yet.
+        state: playback
+          ? stateOf(foresee(playback, command))
+          : { status: "loading" },
+        refusal: null,
+      });
       void sendAll();
     },
   };

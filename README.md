@@ -2,7 +2,7 @@
 
 En hempanel för familjen. Knuten visar hela familjens dag på en väggfast iPad och ger varje person en egen vy, även i telefonen.
 
-Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Kopplar ni ett Spotify-konto visar startsidan vad som spelas, och där går det att spela, pausa och byta låt. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
+Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Kopplar ni ett Spotify-konto visar startsidan vad som spelas, och där går det att styra musiken, välja uppspelningsenhet och ändra volymen. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
 
 ## Kom igång
 
@@ -67,7 +67,7 @@ Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar,
 
 Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Knuten sparar aldrig historik, beskrivningar eller deltagare. Google förbjuder dessutom iOS att mellanlagra det hämtade svaret, men andra kalendertjänster kan tillåta det. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
 
-Spotifys app-id och inloggning sparas också i nyckelringen. När du kopplar bort kontot raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det. Knuten sparar aldrig låtdata eller omslag, men det är inte bekräftat att iOS låter bli att mellanlagra Spotifys svar om vad som spelas.
+Spotifys app-id och inloggning sparas också i nyckelringen. Där sparas också den förvalda uppspelningsenheten. När du kopplar bort kontot raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det. Knuten sparar aldrig låtdata eller omslag, men det är inte bekräftat att iOS låter bli att mellanlagra Spotifys svar om vad som spelas.
 
 När något oväntat går fel sparar Knuten tekniska uppgifter i en fellogg på enheten: när och var i appen det hände, feltyp, felkoder, funktionsnamn, svarstid och storlek, HTTP-status samt versionerna av Knuten och iOS. Namn, händelser, kalenderadresser, inloggningar och låtar sparas aldrig, och från Spotify sparas bara HTTP-status. Loggen är högst 1 MB, ingår inte i säkerhetskopior och kan raderas av iOS vid platsbrist. Den lämnar bara enheten om du själv kopierar eller delar den under **Inställningar**, **Felsökning**. Där kan du också rensa den.
 

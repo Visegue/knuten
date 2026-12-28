@@ -58,6 +58,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.sm,
     minHeight: touchTarget,
+    minWidth: touchTarget,
   },
   label: {
     color: colors.ink,
