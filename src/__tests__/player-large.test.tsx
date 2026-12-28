@@ -420,6 +420,18 @@ describe("the volume", () => {
         Number(new URL(url).searchParams.get("volume_percent")),
       );
 
+  const settle = async () => {
+    await wait(300);
+    await wait(700);
+    await wait(1500);
+  };
+  const write = async (text: string) => {
+    await fireEvent.press(screen.getByLabelText(/^Volym \d+ procent$/));
+    await fireEvent.changeText(screen.getByLabelText(/^Volym på/), text);
+    await fireEvent.press(screen.getByText("Ställ in"));
+    await flush();
+  };
+
   it("changes in steps and only sends the last of several", async () => {
     await renderApp();
     expect(screen.getByText("40 %")).toBeTruthy();
@@ -435,16 +447,82 @@ describe("the volume", () => {
     answers.player = {
       body: { ...playing, device: { ...kitchen, volume_percent: 45 } },
     };
-    await wait(300);
+    await settle();
     expect(screen.getByText("45 %")).toBeTruthy();
     await push("Sänk volymen");
     expect(screen.getByText("43 %")).toBeTruthy();
+  });
+
+  it("is not fooled by an answer from between two steps", async () => {
+    await renderApp();
+    await push("Höj volymen");
+    await push("Höj volymen");
+    await push("Höj volymen");
+    answers.player = at(42);
+    await wait(300);
+    expect(screen.getByText("46 %")).toBeTruthy();
+    await push("Höj volymen");
+    expect(percents().at(-1)).toBe(48);
+  });
+
+  it("does not jump back up when it has been lowered elsewhere", async () => {
+    answers.player = at(20);
+    await renderApp();
+    await write("60");
+    answers.player = at(60);
+    await settle();
+    answers.player = at(20);
+    await wait(10_000);
+    expect(screen.getByText("20 %")).toBeTruthy();
+    await push("Höj volymen");
+    expect(percents()).toEqual([60, 22]);
+  });
+
+  it("does not jump to a volume that was never sent", async () => {
+    answers.player = at(20);
+    answers.next = refuse(403);
+    await renderApp();
+    const release = holdBack("/next");
+    await push("Nästa låt");
+    await write("60");
+    await release();
+    expect(screen.getByText("20 %")).toBeTruthy();
+    await push("Höj volymen");
+    expect(percents()).toEqual([22]);
+  });
+
+  it("forgets small steps after a while", async () => {
+    answers.player = at(20);
+    await renderApp();
+    await push("Höj volymen");
+    await push("Höj volymen");
+    await push("Höj volymen");
+    answers.player = at(26);
+    await settle();
+    answers.player = at(20);
+    await wait(10_000);
+    await push("Höj volymen");
+    expect(percents().at(-1)).toBe(22);
+  });
+
+  it("never changes more than ten percent at a press", async () => {
+    answers.player = at(40);
+    await renderApp();
+    for (let press = 0; press < 6; press += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await push("Höj volymen");
+      // oxlint-disable-next-line no-await-in-loop
+      await settle();
+    }
+    expect(percents()).toEqual([42, 44, 46, 48, 50, 42]);
   });
 
   it.each([
     ["Speaker", 2],
     ["AVR", 2],
     ["TV", 2],
+    ["CastAudio", 2],
+    ["CastVideo", 2],
     ["Computer", 10],
     ["Smartphone", 10],
   ])("changes on a %s by %i percent", async (type, step) => {
@@ -457,11 +535,6 @@ describe("the volume", () => {
   it("does not get stuck on a speaker with coarse steps", async () => {
     answers.player = at(40);
     await renderApp();
-    const settle = async () => {
-      await wait(300);
-      await wait(700);
-      await wait(1500);
-    };
     await push("Höj volymen");
     await settle();
     // It was rounded away.

@@ -79,8 +79,6 @@ const isSkip = ({ type }: Command) => type === "next" || type === "previous";
 const isReplacedBy = (command: Command, other: Command) =>
   isToggle(command) ? isToggle(other) : command.type === other.type;
 
-/** Speakers round the volume to steps of their own. */
-const VOLUME_MARGIN = 4;
 /**
  * Spotify's own count can be behind after going to another place, but hardly
  * ahead. In milliseconds.
@@ -92,8 +90,6 @@ type Expected = {
   isPlaying?: boolean | undefined;
   device?: string | null;
   volume?: number | undefined;
-  /** The volume before it was changed. */
-  volumeBefore?: number | null | undefined;
   /** What should play. */
   playlist?: PlaylistCommand | undefined;
   /** What is shown after going to another place in it. */
@@ -210,26 +206,16 @@ export function createFollower(
   };
 
   const hasCaughtUp = (playback: Playback | null): boolean => {
-    const {
-      isPlaying,
-      otherThan,
-      device,
-      volume,
-      volumeBefore,
-      playlist,
-      sought,
-    } = expected;
+    const { isPlaying, otherThan, device, volume, playlist, sought } = expected;
     if (!playback) return isPlaying === false;
     if (isPlaying !== undefined && isPlaying !== playback.isPlaying) {
       return false;
     }
     if (device !== undefined && device !== playback.device?.id) return false;
-    if (volume !== undefined) {
-      const actual = playback.device?.volume;
-      if (typeof actual !== "number") return false;
-      if (Math.abs(actual - volume) > VOLUME_MARGIN) return false;
-      // A small step is within the margin before it has been taken.
-      if (actual === volumeBefore && actual !== volume) return false;
+    // A device can round it, and then this goes on until the last answer. One
+    // that is close can also be from an earlier of several small steps.
+    if (volume !== undefined && volume !== playback.device?.volume) {
+      return false;
     }
     if (playlist && playlist.uri !== playback.context) return false;
     // Without a skip before it, another track has already taken over.
@@ -522,7 +508,6 @@ export function createFollower(
           ...expected,
           device: id,
           volume: undefined,
-          volumeBefore: undefined,
         };
       } else if (command.type === "playlist") {
         const { device } = command;
@@ -536,8 +521,7 @@ export function createFollower(
           skips: expected.skips && expected.skips + 1,
         };
       } else if (command.type === "volume") {
-        const { volumeBefore = playback?.device?.volume } = expected;
-        expected = { ...expected, volume: command.percent, volumeBefore };
+        expected = { ...expected, volume: command.percent };
       } else if (isSkip(command)) {
         // Skipping can also start music that is paused.
         expected = {

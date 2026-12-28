@@ -14,7 +14,13 @@ const LOUDEST = 100;
 /** A speaker fills a room, so a small step is already heard. */
 const SMALL_STEP = 2;
 const STEP = 10;
-const loud: readonly string[] = ["speaker", "avr", "tv"];
+const loud: readonly string[] = [
+  "speaker",
+  "avr",
+  "tv",
+  "castaudio",
+  "castvideo",
+];
 
 const within = (percent: number) => Math.min(LOUDEST, Math.max(0, percent));
 
@@ -76,10 +82,17 @@ function VolumeForm({
   );
 }
 
-type Asked = {
+/** The most that a press can change the volume shown. */
+const MOST_ROUNDED = 10;
+/** After this, the volume can have been changed elsewhere. In milliseconds. */
+const RECENT = 10_000;
+
+/** The last of some small steps in a row. */
+type Stepped = {
   percent: number;
-  /** What the device reported before. */
+  /** What the device reported before the first of them. */
   before: number;
+  at: number;
 };
 
 function Changer({
@@ -93,25 +106,28 @@ function Changer({
   isRefused: boolean;
   press: Press;
 }) {
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [stepped, setStepped] = useState<Stepped | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [isWriting, setIsWriting] = useState(false);
-  if (isRefused && asked) setAsked(null);
+  if (isRefused && stepped) setStepped(null);
 
   const choose = (percent: number) => {
-    const isPending = asked?.percent === volume;
-    setAsked({ percent, before: isPending ? asked.before : volume });
+    setStepped(null);
     press({ type: "volume", device, percent });
   };
   const change = (direction: 1 | -1) => {
+    const last = stepped && Date.now() - stepped.at < RECENT ? stepped : null;
     // A device with coarse steps of its own can round a small one away. Going
     // on from what was asked for gets it to move after a few.
+    const added = last?.before === volume ? last.percent - volume : 0;
     const isStuck =
-      asked?.before === volume &&
-      Math.sign(asked.percent - asked.before) === direction;
-    const from = isStuck ? asked.percent : volume;
+      Math.sign(added) === direction && Math.abs(added) < MOST_ROUNDED;
     const step = loud.includes(device.kind) ? SMALL_STEP : STEP;
-    choose(within(from + direction * step));
+    const percent = within(volume + (isStuck ? added : 0) + direction * step);
+    choose(percent);
+    // The volume shown is the one asked for until the device has answered.
+    const before = last?.percent === volume ? last.before : volume;
+    setStepped({ percent, before, at: Date.now() });
   };
   return (
     <View style={styles.volume}>
@@ -181,7 +197,7 @@ export function Volume({
       key={device.id ?? device.name}
       device={device}
       volume={device.volume}
-      isRefused={refusal?.command?.type === "volume"}
+      isRefused={refusal !== null}
       press={press}
     />
   );
