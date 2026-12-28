@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
 
 import {
@@ -18,16 +18,15 @@ import { formatDate } from "@/domain/format";
 import {
   SpotifyError,
   loginEndsAt,
-  type SpotifyAccount,
   type SpotifyProblem,
 } from "@/spotify/spotify-login";
-import { useSpotify } from "@/spotify/spotify-provider";
+import { useSpotify, type ConnectedAccount } from "@/spotify/spotify-provider";
 
 const problemTexts: Record<SpotifyProblem, string> = {
   "not-an-app-id":
     "Det här är inget app-id. Kopiera hela Client ID från appens sida hos Spotify. Det har 32 tecken.",
   "wrong-app-id":
-    "Spotify känner inte igen app-id:t. Kopiera Client ID på nytt från appens sida hos Spotify.",
+    "Spotify känner inte igen app-id:t. Kopiera Client ID på nytt från appens sida hos Spotify. Är ett app-id redan sparat tar du bort det först.",
   cancelled:
     "Inloggningen avbröts. Visade Spotify INVALID_CLIENT är app-id:t fel, eller så skiljer sig adressen under Redirect URI från den i guiden.",
   declined: "Du godkände inte Knuten hos Spotify, så kontot kopplades inte.",
@@ -38,8 +37,11 @@ const problemTexts: Record<SpotifyProblem, string> = {
   unreachable:
     "Spotify gick inte att nå. Kontrollera internetanslutningen och försök igen.",
   busy: "Spotify tar inte emot fler anrop just nu. Försök igen senare.",
-  "app-only": "Det går bara att koppla Spotify i appen, inte i webbversionen.",
-  failed: "Inloggningen misslyckades. Försök igen.",
+  "server-error": "Spotify har problem just nu. Försök igen senare.",
+  interrupted:
+    "Kontot eller app-id:t togs bort under inloggningen, så inget sparades.",
+  "ios-only": "Det går bara att koppla Spotify i appen på iPad och iPhone.",
+  failed: "Något gick fel i kontakten med Spotify. Försök igen.",
 };
 
 const ACCOUNT_PAGE = "https://www.spotify.com/account/apps/";
@@ -52,7 +54,7 @@ const describe = (caught: unknown) =>
 
 function ConnectForm() {
   const router = useRouter();
-  const { hasAppId, connect, removeAppId } = useSpotify();
+  const { account, hasAppId, connect, removeAppId } = useSpotify();
   const [appId, setAppId] = useState("");
   const [hasAccepted, setHasAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,11 +84,17 @@ function ConnectForm() {
       {hasAppId ? (
         <Section title="App-id">
           <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
-          <RemoveButton
-            label="Ta bort app-id"
-            confirmation="Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
-            onConfirm={() => void run(removeAppId)}
-          />
+          {!isBusy && (
+            <RemoveButton
+              label="Ta bort app-id"
+              confirmation={
+                account
+                  ? `Vill du ta bort app-id:t? Då kopplas ${account.name} också bort.`
+                  : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
+              }
+              onConfirm={() => void run(removeAppId)}
+            />
+          )}
         </Section>
       ) : (
         <Section title="App-id">
@@ -130,27 +138,35 @@ function ConnectForm() {
   );
 }
 
-function ConnectedAccount({ account }: { account: SpotifyAccount }) {
+function AccountDetails({ account }: { account: ConnectedAccount }) {
   const { checkLogin, disconnect } = useSpotify();
   const [problem, setProblem] = useState<unknown>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const isExpired =
-    problem instanceof SpotifyError && problem.problem === "expired";
+  const needsNewLogin =
+    problem instanceof SpotifyError &&
+    ["expired", "wrong-app-id"].includes(problem.problem);
+
+  const isOpen = useRef(true);
+  const check = useCallback(async () => {
+    try {
+      await checkLogin();
+    } catch (caught) {
+      if (isOpen.current) setProblem(caught);
+    }
+  }, [checkLogin]);
 
   useEffect(() => {
-    let isOpen = true;
-    const check = async () => {
-      try {
-        await checkLogin();
-      } catch (caught) {
-        if (isOpen) setProblem(caught);
-      }
-    };
+    isOpen.current = true;
     void check();
     return () => {
-      isOpen = false;
+      isOpen.current = false;
     };
-  }, [checkLogin]);
+  }, [check]);
+
+  const checkAgain = () => {
+    setProblem(null);
+    void check();
+  };
 
   const remove = async () => {
     setRemoveError(null);
@@ -164,16 +180,18 @@ function ConnectedAccount({ account }: { account: SpotifyAccount }) {
   return (
     <>
       <Section title={account.name}>
-        {problem === null ? (
+        {!needsNewLogin && (
           <Paragraph>
             Kontot är kopplat. Spotify kräver en ny inloggning senast{" "}
             {formatDate(toDayKey(loginEndsAt(account)))}.
           </Paragraph>
-        ) : (
-          <FormError text={describe(problem)} />
+        )}
+        {problem !== null && <FormError text={describe(problem)} />}
+        {problem !== null && !needsNewLogin && (
+          <TextButton label="Försök igen" onPress={checkAgain} />
         )}
       </Section>
-      {isExpired && <ConnectForm />}
+      {needsNewLogin && <ConnectForm />}
       <Section title="Koppla bort">
         <Paragraph>
           Alla uppgifter om kontot raderas från enheten. Du kan också ta bort
@@ -206,7 +224,7 @@ export default function SpotifySettingsScreen() {
       <Notice text="Spotify-delen är tills vidare bara för enheter som vuxna använder. Spotify tillåter inte att barn kommer åt den." />
       {account ? (
         // A new login starts over with a fresh check.
-        <ConnectedAccount key={account.loggedInAt} account={account} />
+        <AccountDetails key={account.loggedInAt} account={account} />
       ) : (
         <ConnectForm />
       )}

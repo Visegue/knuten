@@ -44,7 +44,7 @@ Varje familj behöver ett eget app-id från Spotify. Den som skapar det behöver
 3. Kopiera **Client ID**, öppna Inställningar i Knuten och välj **Koppla ett Spotify-konto**. **Client secret** behövs inte.
 4. Ska någon annans konto användas lägger du till det under **User Management**. Det går att lägga till högst fem.
 
-Samma guide finns i appen. Inloggningen måste göras om var sjätte månad. Spotify-delen är tills vidare bara för enheter som vuxna använder.
+Samma guide finns i appen. Kopplingen fungerar bara på iPad och iPhone. Inloggningen måste göras om var sjätte månad. Spotify-delen är tills vidare bara för enheter som vuxna använder.
 
 ## Kommandon
 

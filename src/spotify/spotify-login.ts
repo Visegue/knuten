@@ -14,7 +14,7 @@ const SCOPES = [
 
 const TIMEOUT = 20_000;
 /** Spotify ends every login after this time, even if it has been renewed. */
-const LOGIN_MONTHS = 6;
+const LOGIN_LIFETIME = 180 * 24 * 60 * 60 * 1000;
 
 export type SpotifyAccount = {
   id: string;
@@ -34,7 +34,9 @@ export type SpotifyProblem =
   | "expired"
   | "unreachable"
   | "busy"
-  | "app-only"
+  | "server-error"
+  | "interrupted"
+  | "ios-only"
   | "failed";
 
 /** Carries no app ID, token or answer from Spotify, so it is safe to log. */
@@ -53,14 +55,10 @@ export function normalizeAppId(input: string): string {
   return appId;
 }
 
-export function loginEndsAt(account: SpotifyAccount): Date {
-  const end = new Date(account.loggedInAt);
-  const day = end.getDate();
-  end.setMonth(end.getMonth() + LOGIN_MONTHS);
-  // 31 August plus six months is the end of February, not early March.
-  if (end.getDate() !== day) end.setDate(0);
-  return end;
-}
+export const loginEndsAt = ({
+  loggedInAt,
+}: Pick<SpotifyAccount, "loggedInAt">): Date =>
+  new Date(new Date(loggedInAt).getTime() + LOGIN_LIFETIME);
 
 /** Returns the status and the parsed body, or null if it is not an object. */
 async function request(
@@ -96,7 +94,7 @@ async function request(
 
 function problemFromStatus(status: number): SpotifyProblem {
   if (status === 429) return "busy";
-  return status >= 500 ? "unreachable" : "failed";
+  return status >= 500 ? "server-error" : "failed";
 }
 
 async function requestTokens(
@@ -111,7 +109,11 @@ async function requestTokens(
     },
   );
   if (body?.error === "invalid_client") throw new SpotifyError("wrong-app-id");
-  if (body?.error === "invalid_grant") throw new SpotifyError("expired");
+  if (body?.error === "invalid_grant") {
+    // During a first login it is the one-time code that was refused.
+    const isRenewal = parameters.grant_type === "refresh_token";
+    throw new SpotifyError(isRenewal ? "expired" : "failed");
+  }
   if (status !== 200) throw new SpotifyError(problemFromStatus(status));
   if (typeof body?.access_token !== "string") throw new SpotifyError("failed");
   return {
@@ -126,7 +128,11 @@ async function fetchProfile(
   accessToken: string,
 ): Promise<{ id: string; name: string }> {
   const { status, body } = await request("https://api.spotify.com/v1/me", {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      // Asks iOS not to keep the person's name in its network cache.
+      "Cache-Control": "no-store",
+    },
   });
   if (status === 403) throw new SpotifyError("not-listed");
   if (status !== 200) throw new SpotifyError(problemFromStatus(status));
@@ -191,8 +197,9 @@ async function askForCode(appId: string, verifier: string): Promise<string> {
 
 /** Lets a person log in, and checks that Knuten may use the account. */
 export async function logIn(appId: string): Promise<SpotifyAccount> {
-  // Browsers cannot return to an address that starts with knuten://.
-  if (Platform.OS === "web") throw new SpotifyError("app-only");
+  // Web browsers cannot return to knuten://, and Android has no private window
+  // here, so the next person could end up in somebody else's account.
+  if (Platform.OS !== "ios") throw new SpotifyError("ios-only");
   const verifier = randomText();
   const code = await askForCode(appId, verifier);
   const loggedInAt = new Date().toISOString();

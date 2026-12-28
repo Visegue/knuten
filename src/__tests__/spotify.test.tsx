@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Slot } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
-import { Text } from "react-native";
+import { Platform, Text } from "react-native";
 
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { SettingsProvider } from "@/settings/settings-provider";
@@ -31,6 +31,8 @@ jest.mock("expo-web-browser", () => ({
   openAuthSessionAsync: (...input: unknown[]) => mockOpen(...input),
 }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
+
+const { inspect } = jest.requireActual("node:util");
 
 const APP_ID = "0123456789abcdef0123456789abcdef";
 const connected = {
@@ -90,25 +92,26 @@ async function logIn(appId = APP_ID) {
   await press("Logga in hos Spotify");
 }
 
+const respond: typeof fetch = async (input, init) => {
+  const url = String(input);
+  requests.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
+  const { status = 200, body } = url.endsWith("/me")
+    ? answers.me
+    : answers.token;
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status,
+  });
+};
+
 beforeEach(async () => {
   await writeSpotify(JSON.stringify({ appId: null, account: null }));
   requests = [];
   answers = {
-    token: { body: { access_token: "at", refresh_token: "ny" } },
+    token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
     me: { body: { id: "ada", display_name: "Ada" } },
   };
   mockOpen.mockReset().mockImplementation(redirect("code=engangskod"));
-  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const url = String(input);
-    requests.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
-    const { status = 200, body } = url.endsWith("/me")
-      ? answers.me
-      : answers.token;
-    return new Response(
-      typeof body === "string" ? body : JSON.stringify(body),
-      { status },
-    );
-  });
+  jest.spyOn(globalThis, "fetch").mockImplementation(respond);
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -120,11 +123,11 @@ it("follows the example in RFC 7636", async () => {
   ).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
 });
 
-it("ends a login after six months, also when the month is shorter", () => {
+it("ends a login after 180 days, as Spotify does", () => {
   const end = (loggedInAt: string) =>
-    loginEndsAt({ ...connected.account, loggedInAt }).toDateString();
-  expect(end("2026-01-06T07:00:00Z")).toBe("Mon Jul 06 2026");
-  expect(end("2026-08-31T07:00:00Z")).toBe("Sun Feb 28 2027");
+    loginEndsAt({ loggedInAt }).toDateString();
+  expect(end("2026-01-06T07:00:00Z")).toBe("Sun Jul 05 2026");
+  expect(end("2026-03-01T07:00:00Z")).toBe("Fri Aug 28 2026");
 });
 
 it("connects the first account and disconnects it again", async () => {
@@ -182,7 +185,7 @@ describe("explains what went wrong", () => {
     ],
     [
       "an answer to somebody else's login",
-      /Inloggningen misslyckades/,
+      /Något gick fel i kontakten/,
       () =>
         mockOpen.mockResolvedValue({
           type: "success",
@@ -191,7 +194,7 @@ describe("explains what went wrong", () => {
     ],
     [
       "a browser that cannot open",
-      /Inloggningen misslyckades/,
+      /Något gick fel i kontakten/,
       () => mockOpen.mockRejectedValue(new Error(`client_id=${APP_ID}`)),
     ],
     [
@@ -204,6 +207,16 @@ describe("explains what went wrong", () => {
       "an account missing from the user list",
       /saknas det i appens användarlista/,
       () => (answers.me = { status: 403, body: "Check settings" }),
+    ],
+    [
+      "a refused one-time code",
+      /Något gick fel i kontakten/,
+      () => (answers.token = { status: 400, body: { error: "invalid_grant" } }),
+    ],
+    [
+      "a problem at Spotify",
+      /Spotify har problem just nu/,
+      () => (answers.me = { status: 503, body: "" }),
     ],
     [
       "too many requests",
@@ -226,9 +239,13 @@ describe("explains what went wrong", () => {
     await logIn();
     expect(screen.getByText(text)).toBeTruthy();
     expect(await saved()).toEqual({ appId: null, account: null });
-    expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toMatch(
-      new RegExp(`${APP_ID}|engangskod`),
-    );
+    // Unlike JSON, inspect() includes what an Error says.
+    expect(
+      inspect(
+        logs.map((log) => log.mock.calls),
+        { depth: 9 },
+      ),
+    ).not.toMatch(new RegExp(`${APP_ID}|engangskod|hemlig`));
   });
 
   it("something that is not an app ID", async () => {
@@ -247,7 +264,7 @@ it("saves a replaced refresh token", async () => {
     ...connected.account,
     refreshToken: "ny",
   });
-  expect(screen.getByText(/senast 6 juli/)).toBeTruthy();
+  expect(screen.getByText(/senast 5 juli/)).toBeTruthy();
 });
 
 it("keeps the refresh token when Spotify does not send a new one", async () => {
@@ -293,4 +310,130 @@ it("shows what to enter at Spotify in the guide", async () => {
   expect(
     screen.getByLabelText("Kopiera Redirect URI: knuten://spotify"),
   ).toBeTruthy();
+});
+
+/** Holds back the answers to requests for this address until released. */
+function holdBack(path: string) {
+  const waiting: (() => void)[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await respond(input, init);
+    if (String(input).endsWith(path)) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    return response;
+  });
+  return async () => {
+    waiting.splice(0).forEach((release) => release());
+    await flush();
+  };
+}
+
+it("does not bring back an account disconnected during a new login", async () => {
+  answers.token = { status: 400, body: { error: "invalid_grant" } };
+  await writeSpotify(JSON.stringify(connected));
+  await renderApp();
+  answers.token = { body: { access_token: "at", refresh_token: "ny" } };
+  const release = holdBack("/me");
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  await press("Koppla bort kontot");
+  await press("Ja, ta bort");
+  await release();
+  expect(await saved()).toEqual({ appId: APP_ID, account: null });
+});
+
+it("does not bring back an app ID removed during a login", async () => {
+  await writeSpotify(JSON.stringify({ appId: APP_ID, account: null }));
+  await renderApp();
+  const release = holdBack("/me");
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  expect(screen.queryByText("Ta bort app-id")).toBeNull();
+  // The page can still be left and opened again meanwhile.
+  await press("‹ Inställningar");
+  await press("Koppla ett Spotify-konto");
+  await press("Ta bort app-id");
+  await press("Ja, ta bort");
+  await release();
+  expect(await saved()).toEqual({ appId: null, account: null });
+});
+
+it("keeps the account during a network failure and can try again", async () => {
+  await writeSpotify(JSON.stringify(connected));
+  jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error());
+  await renderApp();
+  expect(screen.getByText(/gick inte att nå/)).toBeTruthy();
+  expect(screen.getByText(/Kontot är kopplat/)).toBeTruthy();
+  expect(await saved()).toEqual(connected);
+
+  jest.spyOn(globalThis, "fetch").mockImplementation(respond);
+  await press("Försök igen");
+  expect(screen.queryByText(/gick inte att nå/)).toBeNull();
+  expect((await saved()).account.refreshToken).toBe("ny");
+});
+
+it("lets a saved app ID that Spotify refuses be replaced", async () => {
+  answers.token = { status: 400, body: { error: "invalid_client" } };
+  await writeSpotify(JSON.stringify(connected));
+  await renderApp();
+  expect(screen.getByText(/känner inte igen app-id/)).toBeTruthy();
+  await press("Ta bort app-id");
+  expect(screen.getByText(/Då kopplas Ada också bort/)).toBeTruthy();
+  await press("Ja, ta bort");
+  expect(screen.getByLabelText("Klistra in app-id")).toBeTruthy();
+});
+
+it("renews a login only once when it is checked twice at the same time", async () => {
+  await writeSpotify(JSON.stringify(connected));
+  const release = holdBack("/token");
+  await renderApp();
+  await press("‹ Inställningar");
+  await press("Ada");
+  await release();
+  expect(requests).toHaveLength(1);
+  expect((await saved()).account.refreshToken).toBe("ny");
+});
+
+it("gives up when Spotify does not answer", async () => {
+  await writeSpotify(JSON.stringify(connected));
+  jest.spyOn(globalThis, "fetch").mockImplementation(
+    (_, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error()));
+      }),
+  );
+  await renderApp();
+  expect(screen.queryByText(/gick inte att nå/)).toBeNull();
+  await act(async () => jest.advanceTimersByTime(20_000));
+  await flush();
+  expect(screen.getByText(/gick inte att nå/)).toBeTruthy();
+});
+
+it("says so when the login could not be saved", async () => {
+  await renderApp();
+  jest
+    .spyOn(jest.requireMock("@/settings/device-storage"), "writeSpotify")
+    .mockRejectedValue(new Error("keychain"));
+  await logIn();
+  expect(screen.getByText(/kunde inte läsas eller sparas/)).toBeTruthy();
+  expect(screen.getByLabelText("Klistra in app-id")).toBeTruthy();
+});
+
+it("only connects where the login is kept private", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await renderApp();
+  await logIn();
+  expect(
+    screen.getByText(/bara att koppla Spotify i appen på iPad/),
+  ).toBeTruthy();
+  expect(mockOpen).not.toHaveBeenCalled();
+});
+
+it("confirms a copied value only for a moment", async () => {
+  await renderApp("/settings/spotify/guide");
+  await fireEvent.press(screen.getByLabelText("Kopiera App name: Knuten"));
+  await flush();
+  expect(screen.getByText("Kopierat")).toBeTruthy();
+  await act(async () => jest.advanceTimersByTime(3000));
+  expect(screen.queryByText("Kopierat")).toBeNull();
 });

@@ -1,8 +1,16 @@
 import * as Clipboard from "expo-clipboard";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
+
+const CONFIRMATION_TIME = 3000;
 
 type Props = { label: string; value: string };
 
@@ -10,7 +18,18 @@ type Props = { label: string; value: string };
 export function CopyField({ label, value }: Props) {
   const [isCopied, setIsCopied] = useState(false);
 
-  const copy = async () => setIsCopied(await Clipboard.setStringAsync(value));
+  // Another field may be copied next, so the confirmation must not stay.
+  useEffect(() => {
+    if (!isCopied) return;
+    const timer = setTimeout(() => setIsCopied(false), CONFIRMATION_TIME);
+    return () => clearTimeout(timer);
+  }, [isCopied]);
+
+  const copy = async () => {
+    await Clipboard.setStringAsync(value);
+    setIsCopied(true);
+    AccessibilityInfo.announceForAccessibility(`${label} kopierat`);
+  };
 
   return (
     <Pressable
@@ -23,9 +42,7 @@ export function CopyField({ label, value }: Props) {
         <Text style={styles.label}>{label}</Text>
         <Text style={styles.value}>{value}</Text>
       </View>
-      <Text accessibilityLiveRegion="polite" style={styles.action}>
-        {isCopied ? "Kopierat" : "Kopiera"}
-      </Text>
+      <Text style={styles.action}>{isCopied ? "Kopierat" : "Kopiera"}</Text>
     </Pressable>
   );
 }

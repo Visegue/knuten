@@ -55,6 +55,10 @@ export default function SpotifyGuideScreen() {
           och klistra in det i Knuten. Dela det inte med någon utanför familjen.
         </Paragraph>
         <Paragraph>
+          Skapade du appen på en annan enhet kan du skriva av app-id:t. Det har
+          32 tecken, bara siffror och bokstäverna a till f.
+        </Paragraph>
+        <Paragraph>
           Där finns också Client secret. Knuten behöver den inte, så låt den
           vara.
         </Paragraph>
