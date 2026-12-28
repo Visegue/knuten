@@ -91,7 +91,9 @@ it("stops at the end of the track", async () => {
   answers.player = { body: { ...playing, progress_ms: 199_500 } };
   await renderApp();
   await wait(1500);
-  expect(shows("3:19")).toBe(true);
+  expect(
+    screen.getAllByText("3:20", { includeHiddenElements: true }),
+  ).toHaveLength(2);
 });
 
 it("follows the finger, and goes there when it is lifted", async () => {
@@ -145,6 +147,60 @@ it("goes in steps for VoiceOver, but not outside the track", async () => {
   await letGo(190);
   await speak("increment");
   expect(sought().at(-1)).toBe("199000");
+});
+
+it("never goes to the very end", async () => {
+  const item = { ...playing.item, duration_ms: 200_040 };
+  answers.player = { body: { ...playing, item } };
+  await renderApp();
+  await letGo(200);
+  expect(sought()).toEqual(["199040"]);
+});
+
+it("does nothing when it is let go where it was", async () => {
+  await renderApp();
+  await letGo(60);
+  expect(commands()).toEqual([]);
+});
+
+it("holds the page still during a drag", async () => {
+  await renderApp();
+  const isStill = () =>
+    screen.container
+      .queryAll(({ type }) => type === "RCTScrollView")
+      .some(({ props }) => props.scrollEnabled === false);
+  await slide("rNCSliderSlidingStart", 60);
+  expect(isStill()).toBe(true);
+  await slide("rNCSliderSlidingComplete", 60);
+  expect(isStill()).toBe(false);
+});
+
+it("is not dragged on into another local file", async () => {
+  const file = (name: string) => ({
+    body: {
+      ...paused,
+      item: { ...playing.item, name, external_urls: {}, uri: "" },
+    },
+  });
+  answers.player = file("Första filen");
+  await renderApp();
+  await slide("rNCSliderSlidingStart", 60);
+  await slide("rNCSliderValueChange", 120);
+  answers.player = file("Andra filen");
+  await wait(30_000);
+  expect(screen.getByText("Andra filen")).toBeTruthy();
+  expect(shows("2:00")).toBe(false);
+});
+
+it("cannot be dragged any more without Premium", async () => {
+  answers.seek = refuse(403, "PREMIUM_REQUIRED");
+  await renderApp();
+  await letGo(120);
+  await wait(12_000);
+  expect(
+    screen.queryByTestId("Tid i låten", { includeHiddenElements: true }),
+  ).toBeNull();
+  expect(shows("1:12") || shows("1:00")).toBe(true);
 });
 
 it("cannot be dragged when Spotify does not allow it", async () => {

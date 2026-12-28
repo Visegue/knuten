@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { describeLength, formatLength } from "@/domain/format";
 import { positionAt, type Playback } from "@/spotify/playback";
@@ -10,6 +10,8 @@ import { LARGEST_TEXT, type Press } from "./player-parts";
 const SECOND = 1000;
 /** How far VoiceOver goes at a time, in seconds. */
 const SPOKEN_STEP = 15;
+/** Room for one character of the time. */
+const DIGIT = 11;
 
 /** Counts on between the answers, so that Spotify is not asked more often. */
 function usePosition(playback: Playback): number | null {
@@ -65,19 +67,25 @@ export function TimeLine({ playback }: { playback: Playback }) {
 /** Shows how much has been played, and goes to another place in it. */
 export function TrackTime({
   playback,
+  canControl,
   press,
 }: {
   playback: Playback;
+  canControl: boolean;
   press: Press;
 }) {
+  const { fontScale } = useWindowDimensions();
   const position = usePosition(playback);
   const [dragged, setDragged] = useState<number | null>(null);
   const { duration, canSeek } = playback;
   if (position === null || !duration) return null;
+  const length = Math.max(1, Math.floor(duration / SECOND));
+  const played = Math.min(length, Math.floor(position / SECOND));
   // The end itself would start the next track.
-  const last = Math.max(1, Math.ceil(duration / SECOND) - 1);
-  const played = Math.min(last, Math.floor(position / SECOND));
-  const length = Math.floor(duration / SECOND);
+  const last = Math.max(0, duration - SECOND);
+  // The slider must not move when the time gets longer.
+  const minWidth =
+    formatLength(length).length * DIGIT * Math.min(fontScale, LARGEST_TEXT);
   const describe = (seconds: number) =>
     `${describeLength(seconds)} av ${describeLength(length)}`;
   return (
@@ -86,21 +94,21 @@ export function TrackTime({
         accessibilityElementsHidden
         importantForAccessibility="no"
         maxFontSizeMultiplier={LARGEST_TEXT}
-        style={styles.number}
+        style={[styles.number, { minWidth }]}
       >
         {formatLength(dragged ?? played)}
       </Text>
-      {canSeek ? (
+      {canSeek && canControl ? (
         <Adjuster
           canTap
           label="Tid i låten"
           value={played}
-          max={last}
+          max={length}
           spokenStep={SPOKEN_STEP}
           describe={describe}
           follow={setDragged}
           choose={(seconds) =>
-            press({ type: "seek", position: Math.round(seconds) * SECOND })
+            press({ type: "seek", position: Math.min(seconds * SECOND, last) })
           }
         />
       ) : (
@@ -143,7 +151,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 16,
     fontVariant: ["tabular-nums"],
-    minWidth: 44,
   },
   length: { textAlign: "right" },
 });

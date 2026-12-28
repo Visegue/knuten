@@ -173,6 +173,10 @@ function OpenPlayer({
     dismiss();
     setTab(next);
   };
+  // Spotify only tells when something has been refused. Asked again when the
+  // player is opened, since the account can have been upgraded.
+  const [canControl, setCanControl] = useState(true);
+  if (canControl && refusal?.problem === "no-premium") setCanControl(false);
   const playback = state.status === "playback" ? state.playback : null;
   const current = playback?.device ?? null;
   const problem =
@@ -218,7 +222,13 @@ function OpenPlayer({
   const controls = playback && <Controls playback={playback} press={press} />;
   const time = playback && (
     // A drag must not go on into the next track.
-    <TrackTime key={playback.link} playback={playback} press={press} />
+    <TrackTime
+      // Local files share a link.
+      key={`${playback.link} ${playback.title}`}
+      playback={playback}
+      canControl={canControl}
+      press={press}
+    />
   );
   const sizeButtons = (
     <View style={[styles.sizeButtons, isLarge && styles.sizeButtonsLarge]}>

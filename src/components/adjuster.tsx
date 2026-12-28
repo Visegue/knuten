@@ -1,8 +1,27 @@
 import Slider from "@react-native-community/slider";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { colors, touchTarget } from "@/theme/theme";
+
+const HoldStill = createContext<(isHeld: boolean) => void>(() => {});
+
+/** Stands still while an adjuster in it is dragged, or it would take over. */
+export function AdjusterScrollView(props: ComponentProps<typeof ScrollView>) {
+  const [isHeld, setIsHeld] = useState(false);
+  return (
+    <HoldStill value={setIsHeld}>
+      <ScrollView {...props} scrollEnabled={!isHeld} />
+    </HoldStill>
+  );
+}
 
 /** A slider that only reports where it was let go. */
 export function Adjuster({
@@ -28,8 +47,13 @@ export function Adjuster({
   canTap?: boolean;
 }) {
   const [dragged, setDragged] = useState<number | null>(null);
+  const holdStill = useContext(HoldStill);
+  // It can disappear during a drag, when the track changes.
+  useEffect(() => () => holdStill(false), [holdStill]);
+  const started = useRef<number | null>(null);
   const drag = (next: number | null) => {
     setDragged(next);
+    holdStill(next !== null);
     follow(next);
   };
   return (
@@ -44,6 +68,8 @@ export function Adjuster({
         const step = actionName === "increment" ? spokenStep : -spokenStep;
         choose(Math.min(max, Math.max(0, value + step)));
       }}
+      // Otherwise iOS taps in the middle of the slider.
+      onAccessibilityTap={() => {}}
       style={styles.adjuster}
     >
       <Slider
@@ -53,11 +79,15 @@ export function Adjuster({
         step={1}
         value={dragged ?? value}
         tapToSeek={canTap}
-        onSlidingStart={drag}
+        onSlidingStart={(next) => {
+          started.current = next;
+          drag(next);
+        }}
         onValueChange={drag}
         onSlidingComplete={(next) => {
           drag(null);
-          choose(next);
+          // A scroll that starts on the thumb ends here too.
+          if (next !== started.current) choose(next);
         }}
         minimumTrackTintColor={colors.onColor}
         maximumTrackTintColor={colors.onPlayerMuted}
