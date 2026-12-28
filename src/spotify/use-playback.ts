@@ -64,9 +64,10 @@ export function usePlayback(): PlaybackState {
         );
         delay = nextUpdate(playback);
       } catch (caught) {
+        // Also when nobody waits for the answer any more.
+        reportError(caught, { area: "player", step: "fetch-playback" });
         if (signal.aborted) return;
         failures += 1;
-        reportError(caught, { area: "player", step: "fetch-playback" });
         const { problem, retryAt = null } =
           caught instanceof SpotifyError ? caught : new SpotifyError("failed");
         delay = Math.max(

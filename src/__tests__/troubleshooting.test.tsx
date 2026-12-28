@@ -20,10 +20,12 @@ import {
   connected,
   fakeSpotify,
   flush,
+  holdBack,
   playing,
   press,
   respond,
 } from "@/test-support/spotify";
+import { PLAYING_INTERVAL } from "@/spotify/use-playback";
 import * as RootLayout from "../app/_layout";
 import FamilyScreen from "../app/index";
 import CalendarSettingsScreen from "../app/settings/calendar/[id]";
@@ -128,7 +130,7 @@ beforeEach(async () => {
   jest
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) =>
-      String(input).includes("example.com")
+      new URL(String(input)).hostname === "example.com"
         ? calendars()
         : respond(input, init),
     );
@@ -327,6 +329,22 @@ describe("saves an unexpected error without private details", () => {
   });
 });
 
+it("saves an error in an answer that arrives after the page was left", async () => {
+  await renderApp();
+  const release = holdBack("/player");
+  await act(async () => jest.advanceTimersByTime(PLAYING_INTERVAL));
+  await flush();
+  await goTo("/settings/troubleshooting");
+  const parse = jest.spyOn(Array.prototype, "sort");
+  parse.mockImplementation(function sort(this: unknown[]) {
+    if (JSON.stringify(this).includes("scdn")) throw leaky(TypeError);
+    return this;
+  });
+  await release();
+  parse.mockRestore();
+  expect(entries()).toMatchObject([{ step: "fetch-playback" }]);
+});
+
 it("saves nothing when the network is gone or the login has ended", async () => {
   jest.mocked(globalThis.fetch).mockRejectedValue(leaky(TypeError));
   await renderApp();
@@ -402,6 +420,24 @@ describe("the page Felsökning", () => {
     await press("Dela loggen");
     expect(screen.getByText("Det gick inte att dela loggen.")).toBeTruthy();
     expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares once at a time, so that no share loses its file", async () => {
+    let finish = () => {};
+    jest.mocked(Sharing.shareAsync).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fail();
+    await renderApp("/settings/troubleshooting");
+    await press("Dela loggen");
+    await press("Dela loggen");
+    expect(Sharing.shareAsync).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await press("Dela loggen");
+    expect(Sharing.shareAsync).toHaveBeenCalledTimes(2);
   });
 
   it("clears the log after a confirmation", async () => {

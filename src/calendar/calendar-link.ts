@@ -45,7 +45,10 @@ export function normalizeCalendarLink(input: string): string {
 }
 
 /** Reads the body in parts, so an oversized one is never held in full. */
-async function readBytes(response: Response): Promise<Uint8Array> {
+async function readBytes(
+  response: Response,
+  askedAt: number,
+): Promise<Uint8Array> {
   const reader = response.body?.getReader();
   if (!reader) return new Uint8Array();
   const parts: Uint8Array[] = [];
@@ -56,7 +59,13 @@ async function readBytes(response: Response): Promise<Uint8Array> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_BYTES) throw new CalendarLinkError("too-large", { size });
+    if (size > MAX_BYTES) {
+      throw new CalendarLinkError("too-large", {
+        status: response.status,
+        duration: Date.now() - askedAt,
+        size,
+      });
+    }
     parts.push(value);
   }
   const bytes = new Uint8Array(size);
@@ -94,7 +103,7 @@ export async function fetchCalendar(
         duration: Date.now() - askedAt,
       });
     }
-    bytes = await readBytes(response);
+    bytes = await readBytes(response, askedAt);
   } catch (caught) {
     if (caught instanceof CalendarLinkError) throw caught;
     // The original error may contain the link, so it is not passed on.

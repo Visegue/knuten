@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
   AccessibilityInfo,
   Pressable,
@@ -99,7 +99,11 @@ export function ErrorLogView() {
   const [shown, setShown] = useState(PAGE_SIZE);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const isSharing = useRef(false);
   const share = async () => {
+    // Another share would lose its file when the first one is done.
+    if (isSharing.current) return;
+    isSharing.current = true;
     setProblem(null);
     try {
       await Sharing.shareAsync(writeSharedLog(formatLog(entries)), {
@@ -115,6 +119,7 @@ export function ErrorLogView() {
     } catch (caught) {
       reportError(caught, { area: "storage", step: "share-log" });
     }
+    isSharing.current = false;
   };
 
   const clear = () => {

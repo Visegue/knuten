@@ -117,8 +117,8 @@ export function isLogEntry(value: unknown): value is LogEntry {
   if (!isFields(value)) return false;
   const { calendar } = value;
   return (
-    String(value.area) in areas &&
-    String(value.step) in steps &&
+    Object.keys(areas).includes(String(value.area)) &&
+    Object.keys(steps).includes(String(value.step)) &&
     isOptional(value.page, "string") &&
     [value.day, value.version, value.system].every(
       (text) => typeof text === "string",

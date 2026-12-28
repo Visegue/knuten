@@ -180,6 +180,7 @@ it("keeps the entries that are not damaged", () => {
     { ...entry, error: { ...entry.error, stack: "Tuva" } },
     { ...entry, last: "igår" },
     { ...entry, step: "okänt" },
+    { ...entry, area: "toString" },
     entry,
   ]);
   expect(start().getEntries()).toEqual([entry]);
