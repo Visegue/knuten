@@ -88,6 +88,10 @@ export function TrackTime({
     formatLength(length).length * DIGIT * Math.min(fontScale, LARGEST_TEXT);
   const describe = (seconds: number) =>
     `${describeLength(seconds)} av ${describeLength(length)}`;
+  const seek = (seconds: number) => {
+    const position = Math.min(last, Math.max(0, seconds * SECOND));
+    press({ type: "seek", position });
+  };
   return (
     <View style={styles.time}>
       <Text
@@ -104,12 +108,10 @@ export function TrackTime({
           label="Tid i låten"
           value={played}
           max={length}
-          spokenStep={SPOKEN_STEP}
           describe={describe}
           follow={setDragged}
-          choose={(seconds) =>
-            press({ type: "seek", position: Math.min(seconds * SECOND, last) })
-          }
+          choose={seek}
+          change={(direction) => seek(played + direction * SPOKEN_STEP)}
         />
       ) : (
         <View

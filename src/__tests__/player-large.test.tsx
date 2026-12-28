@@ -410,42 +410,208 @@ describe("the preferred device", () => {
 });
 
 describe("the volume", () => {
+  const at = (volume_percent: number, type = "Speaker") => ({
+    body: { ...playing, device: { ...kitchen, type, volume_percent } },
+  });
+  const percents = () =>
+    requests
+      .filter(({ url }) => url.includes("/volume"))
+      .map(({ url }) =>
+        Number(new URL(url).searchParams.get("volume_percent")),
+      );
+
+  const settle = async () => {
+    await wait(300);
+    await wait(700);
+    await wait(1500);
+  };
+  const write = async (text: string) => {
+    await fireEvent.press(screen.getByLabelText(/^Volym \d+ procent$/));
+    await fireEvent.changeText(screen.getByLabelText(/^Volym på/), text);
+    await fireEvent.press(screen.getByText("Ställ in"));
+    await flush();
+  };
+
   it("changes in steps and only sends the last of several", async () => {
     await renderApp();
-    expect(screen.getByText("Volym 40 %")).toBeTruthy();
+    expect(screen.getByText("40 %")).toBeTruthy();
     const release = holdBack("/volume");
     await push("Höj volymen");
     await push("Höj volymen");
     await push("Höj volymen");
-    expect(screen.getByText("Volym 70 %")).toBeTruthy();
+    expect(screen.getByText("46 %")).toBeTruthy();
     await release();
     await release();
-    const percents = requests
-      .filter(({ url }) => url.includes("/volume"))
-      .map(({ url }) => new URL(url).searchParams.get("volume_percent"));
-    expect(percents).toEqual(["50", "70"]);
+    expect(percents()).toEqual([42, 46]);
     // The speaker rounds it.
     answers.player = {
-      body: { ...playing, device: { ...kitchen, volume_percent: 69 } },
+      body: { ...playing, device: { ...kitchen, volume_percent: 45 } },
     };
-    await wait(300);
-    expect(screen.getByText("Volym 69 %")).toBeTruthy();
+    await settle();
+    expect(screen.getByText("45 %")).toBeTruthy();
     await push("Sänk volymen");
-    expect(screen.getByText("Volym 59 %")).toBeTruthy();
+    expect(screen.getByText("43 %")).toBeTruthy();
   });
 
-  it("does not get stuck on a speaker with its own steps", async () => {
-    const at = (volume_percent: number) => ({
-      body: { ...playing, device: { ...kitchen, volume_percent } },
-    });
-    answers.player = at(47);
+  it("is not fooled by an answer from between two steps", async () => {
     await renderApp();
     await push("Höj volymen");
-    expect(lastUrl().search).toBe("?volume_percent=57&device_id=koket");
-    answers.player = at(53);
-    await wait(300);
     await push("Höj volymen");
-    expect(lastUrl().searchParams.get("volume_percent")).toBe("63");
+    await push("Höj volymen");
+    answers.player = at(42);
+    await wait(300);
+    expect(screen.getByText("46 %")).toBeTruthy();
+    await push("Höj volymen");
+    expect(percents().at(-1)).toBe(48);
+  });
+
+  it("does not jump back up when it has been lowered elsewhere", async () => {
+    answers.player = at(20);
+    await renderApp();
+    await write("60");
+    answers.player = at(60);
+    await settle();
+    answers.player = at(20);
+    await wait(10_000);
+    expect(screen.getByText("20 %")).toBeTruthy();
+    await push("Höj volymen");
+    expect(percents()).toEqual([60, 22]);
+  });
+
+  it("does not jump to a volume that was never sent", async () => {
+    answers.player = at(20);
+    answers.next = refuse(403);
+    await renderApp();
+    const release = holdBack("/next");
+    await push("Nästa låt");
+    await write("60");
+    await release();
+    expect(screen.getByText("20 %")).toBeTruthy();
+    await push("Höj volymen");
+    expect(percents()).toEqual([22]);
+  });
+
+  it("forgets small steps after a while", async () => {
+    answers.player = at(20);
+    await renderApp();
+    await push("Höj volymen");
+    await push("Höj volymen");
+    await push("Höj volymen");
+    answers.player = at(26);
+    await settle();
+    answers.player = at(20);
+    await wait(10_000);
+    await push("Höj volymen");
+    expect(percents().at(-1)).toBe(22);
+  });
+
+  it("never changes more than ten percent at a press", async () => {
+    answers.player = at(40);
+    await renderApp();
+    for (let press = 0; press < 6; press += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await push("Höj volymen");
+      // oxlint-disable-next-line no-await-in-loop
+      await settle();
+    }
+    expect(percents()).toEqual([42, 44, 46, 48, 50, 42]);
+  });
+
+  it.each([
+    ["Speaker", 2],
+    ["AVR", 2],
+    ["TV", 2],
+    ["CastAudio", 2],
+    ["CastVideo", 2],
+    ["Computer", 10],
+    ["Smartphone", 10],
+  ])("changes on a %s by %i percent", async (type, step) => {
+    answers.player = at(40, type);
+    await renderApp();
+    await push("Höj volymen");
+    expect(percents()).toEqual([40 + step]);
+  });
+
+  it("does not get stuck on a speaker with coarse steps", async () => {
+    answers.player = at(40);
+    await renderApp();
+    await push("Höj volymen");
+    await settle();
+    // It was rounded away.
+    expect(screen.getByText("40 %")).toBeTruthy();
+    await push("Höj volymen");
+    await settle();
+    await push("Höj volymen");
+    expect(percents()).toEqual([42, 44, 46]);
+    answers.player = at(45);
+    await settle();
+    expect(screen.getByText("45 %")).toBeTruthy();
+    // It moves both ways from there.
+    await push("Höj volymen");
+    await settle();
+    await push("Sänk volymen");
+    expect(percents().slice(3)).toEqual([47, 43]);
+  });
+
+  it("does not add up steps that Spotify refused", async () => {
+    answers.volume = refuse(502);
+    await renderApp();
+    await push("Höj volymen");
+    await push("Höj volymen");
+    expect(percents()).toEqual([42, 42]);
+  });
+
+  it("follows the finger and only sends where it was lifted", async () => {
+    await renderApp();
+    const slide = async (event: string, value: number) => {
+      const slider = screen.getByTestId("Volym", {
+        includeHiddenElements: true,
+      });
+      await fireEvent(slider, event, { nativeEvent: { value } });
+      await flush();
+    };
+    await slide("rNCSliderSlidingStart", 40);
+    await slide("rNCSliderValueChange", 33);
+    await slide("rNCSliderValueChange", 21);
+    expect(screen.getByText("21 %")).toBeTruthy();
+    expect(percents()).toEqual([]);
+    await slide("rNCSliderSlidingComplete", 21);
+    expect(percents()).toEqual([21]);
+    expect(screen.getByText("21 %")).toBeTruthy();
+  });
+
+  it("can be read and changed with VoiceOver", async () => {
+    await renderApp();
+    const volume = screen.getByRole("adjustable", { name: "Volym" });
+    expect(volume.props.accessibilityValue).toEqual({ text: "40 procent" });
+    await fireEvent(volume, "accessibilityAction", {
+      nativeEvent: { actionName: "decrement" },
+    });
+    expect(percents()).toEqual([38]);
+  });
+
+  it("can be written", async () => {
+    await renderApp();
+    const field = () => screen.getByLabelText("Volym på Köket, 0–100 %");
+    await push("Volym 40 procent");
+    for (const wrong of ["", "101", "1,5"]) {
+      // oxlint-disable-next-line no-await-in-loop
+      await fireEvent.changeText(field(), wrong);
+      // oxlint-disable-next-line no-await-in-loop
+      await press("Ställ in");
+      expect(screen.getByText("Skriv ett tal från 0 till 100.")).toBeTruthy();
+    }
+    expect(percents()).toEqual([]);
+    await fireEvent.changeText(field(), "7");
+    await press("Ställ in");
+    expect(percents()).toEqual([7]);
+    expect(screen.queryByText("Ställ in")).toBeNull();
+    expect(screen.getByText("7 %")).toBeTruthy();
+
+    await push("Volym 7 procent");
+    await press("Avbryt");
+    expect(screen.queryByText("Ställ in")).toBeNull();
+    expect(percents()).toEqual([7]);
   });
 
   it("waits for a small step too", async () => {
@@ -454,7 +620,7 @@ describe("the volume", () => {
     await renderApp();
     await push("Höj volymen");
     await wait(300);
-    expect(screen.getByText("Volym 100 %")).toBeTruthy();
+    expect(screen.getByText("99 %")).toBeTruthy();
   });
 
   it("goes to the device it was meant for", async () => {
@@ -467,7 +633,7 @@ describe("the volume", () => {
     await release();
     const sent = requests.find(({ url }) => url.includes("/volume"))!;
     expect(new URL(sent.url).search).toBe(
-      "?volume_percent=30&device_id=vardagsrummet",
+      "?volume_percent=22&device_id=vardagsrummet",
     );
   });
 
@@ -475,7 +641,7 @@ describe("the volume", () => {
     answers.volume = refuse(403, "VOLUME_CONTROL_DISALLOW");
     await renderApp();
     await push("Sänk volymen");
-    expect(screen.getByText("Volym 40 %")).toBeTruthy();
+    expect(screen.getByText("40 %")).toBeTruthy();
     expect(screen.getByText(/utförde inte kommandot/)).toBeTruthy();
   });
 

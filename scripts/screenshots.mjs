@@ -360,6 +360,13 @@ const scenes = [
     shows: "Bo behöver logga in igen",
   },
   {
+    name: "player-write-volume",
+    spotify: large,
+    pressLabel: "Volym 40 procent",
+    shows: "Ställ in",
+    isWholePage: false,
+  },
+  {
     name: "player-no-seeking",
     spotify: large,
     answers: {

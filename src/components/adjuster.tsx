@@ -28,21 +28,21 @@ export function Adjuster({
   label,
   value,
   max,
-  spokenStep,
   describe,
   follow,
   choose,
+  change,
   canTap = false,
 }: {
   label: string;
   value: number;
   max: number;
-  /** How far VoiceOver goes at a time. */
-  spokenStep: number;
   describe: (value: number) => string;
   /** Told where the finger is, and null when it has been lifted. Stable. */
   follow: (value: number | null) => void;
   choose: (value: number) => void;
+  /** Takes a step up or down for VoiceOver. */
+  change: (direction: 1 | -1) => void;
   /** Whether a tap beside the thumb goes there on iOS too. */
   canTap?: boolean;
 }) {
@@ -70,10 +70,9 @@ export function Adjuster({
       accessibilityLabel={label}
       accessibilityValue={{ text: describe(value) }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-        const step = actionName === "increment" ? spokenStep : -spokenStep;
-        choose(Math.min(max, Math.max(0, value + step)));
-      }}
+      onAccessibilityAction={({ nativeEvent: { actionName } }) =>
+        change(actionName === "increment" ? 1 : -1)
+      }
       // Otherwise iOS taps in the middle of the slider.
       onAccessibilityTap={() => {}}
       style={styles.adjuster}
