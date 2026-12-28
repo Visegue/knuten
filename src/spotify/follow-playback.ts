@@ -1,0 +1,270 @@
+import { reportError } from "@/diagnostics/report-error";
+import type { Command, Playback } from "./playback";
+import { SpotifyError, type SpotifyProblem } from "./spotify-login";
+
+/** Spotify does not say how often it may be asked, so this is a careful guess. */
+export const PLAYING_INTERVAL = 10_000;
+export const IDLE_INTERVAL = 30_000;
+const LONGEST_RETRY = 60_000;
+/** Long waits are cut up, because timers cannot be set further than 24 days. */
+const LONGEST_TIMER = 60 * 60_000;
+/** Spotify needs a moment before its answers show what a command did. */
+const SETTLING = [300, 700, 1500] as const;
+/** How long a refused command is explained. */
+const NOTICE_TIME = 10_000;
+
+export type PlaybackState =
+  | { status: "loading" }
+  | { status: "nothing" }
+  | { status: "playback"; playback: Playback }
+  | { status: "problem"; problem: SpotifyProblem; retryAt: Date | null };
+
+export type PlayerView = {
+  state: PlaybackState;
+  /** Why the last command did nothing, for a short while. */
+  refusal: SpotifyProblem | null;
+};
+
+export const loading: PlayerView = {
+  state: { status: "loading" },
+  refusal: null,
+};
+
+/** Asking again does not help until somebody has done something about these. */
+const needsAction: readonly SpotifyProblem[] = [
+  "expired",
+  "wrong-app-id",
+  "not-listed",
+];
+
+function nextUpdate(playback: Playback | null): number {
+  if (!playback?.isPlaying) return IDLE_INTERVAL;
+  const { remaining } = playback;
+  // Show the next track soon after this one ends.
+  return remaining
+    ? Math.min(remaining + 2000, PLAYING_INTERVAL)
+    : PLAYING_INTERVAL;
+}
+
+const stateOf = (playback: Playback | null): PlaybackState =>
+  playback ? { status: "playback", playback } : { status: "nothing" };
+
+const isToggle = (command: Command) =>
+  command === "play" || command === "pause";
+
+type Expected = {
+  isPlaying?: boolean;
+  /** Set when tracks have been skipped, with what played before. */
+  otherThan?: Playback;
+  skips?: number;
+};
+
+type Source = {
+  fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
+  sendCommand: (command: Command) => Promise<void>;
+};
+
+/**
+ * Follows what an account plays and passes commands on, one at a time. A
+ * command shows at once what it should lead to. Spotify's answers replace that
+ * as soon as they agree, or when they have had time to.
+ */
+export function createFollower(
+  { fetchPlayback, sendCommand }: Source,
+  show: (view: PlayerView) => void,
+) {
+  let view = loading;
+  /** What Spotify last said, whatever is shown. */
+  let known: Playback | null = null;
+  /** Null when stopped. Aborted when its answer is not wanted any more. */
+  let latest: AbortController | null = null;
+  let timer: ReturnType<typeof setTimeout>;
+  let noticeTimer: ReturnType<typeof setTimeout>;
+  let failures = 0;
+
+  /** Commands that have not been sent yet. */
+  let waiting: Command[] = [];
+  let isSending = false;
+  /** What the answers should show once Spotify has caught up. */
+  let expected: Expected = {};
+  /** The last command since then, if it was to play or pause. */
+  let sent: Command | null = null;
+  /** Counts starts, so that a command from before a stop changes nothing. */
+  let run = 0;
+
+  const update = (change: Partial<PlayerView>) => {
+    view = { ...view, ...change };
+    show(view);
+  };
+
+  const schedule = (delay: number, action: () => void) => {
+    clearTimeout(timer);
+    timer = setTimeout(action, Math.min(delay, LONGEST_TIMER));
+  };
+
+  const hasCaughtUp = (playback: Playback | null): boolean => {
+    const { isPlaying, otherThan } = expected;
+    if (!playback) return isPlaying === false;
+    if (isPlaying !== undefined && isPlaying !== playback.isPlaying) {
+      return false;
+    }
+    if (!otherThan) return true;
+    return (
+      playback.link !== otherThan.link ||
+      playback.title !== otherThan.title ||
+      // The same track has started over.
+      (playback.position ?? 0) < (otherThan.position ?? 0)
+    );
+  };
+
+  /** `attempt` counts the answers since a command, which can be outdated. */
+  const read = async (attempt: number = SETTLING.length): Promise<void> => {
+    latest?.abort();
+    const { signal } = (latest = new AbortController());
+    let delay: number;
+    try {
+      const playback = await fetchPlayback(signal);
+      if (signal.aborted) return;
+      failures = 0;
+      known = playback;
+      const nextDelay = SETTLING[attempt];
+      const isDone = nextDelay === undefined || hasCaughtUp(playback);
+      if (isDone) update({ state: stateOf(playback) });
+      // After several skips, another track can be one on the way to the last.
+      if (nextDelay !== undefined && (!isDone || (expected.skips ?? 0) > 1)) {
+        schedule(nextDelay, () => void read(attempt + 1));
+        return;
+      }
+      expected = {};
+      sent = null;
+      delay = nextUpdate(playback);
+    } catch (caught) {
+      // Also when nobody waits for the answer any more.
+      reportError(caught, { area: "player", step: "fetch-playback" });
+      if (signal.aborted) return;
+      failures += 1;
+      const { problem, retryAt = null } =
+        caught instanceof SpotifyError ? caught : new SpotifyError("failed");
+      delay = Math.max(
+        Math.min(PLAYING_INTERVAL * 2 ** (failures - 1), LONGEST_RETRY),
+        retryAt ? retryAt.getTime() - Date.now() : 0,
+      );
+      // One short interruption is not worth replacing the music with an error.
+      const isBrief =
+        failures === 1 &&
+        delay <= PLAYING_INTERVAL &&
+        !needsAction.includes(problem);
+      if (!isBrief || view.state.status !== "playback") {
+        update({
+          state: { status: "problem", problem, retryAt },
+          refusal: null,
+        });
+      }
+      if (needsAction.includes(problem)) return;
+    }
+    schedule(delay, () => void read());
+  };
+
+  const explain = (problem: SpotifyProblem) => {
+    clearTimeout(noticeTimer);
+    update({ refusal: problem });
+    noticeTimer = setTimeout(() => update({ refusal: null }), NOTICE_TIME);
+  };
+
+  /** Shows what is really playing after a command that failed. */
+  const recover = async (caught: unknown) => {
+    const wanted = expected;
+    waiting = [];
+    expected = {};
+    sent = null;
+    update({ state: stateOf(known) });
+    const reading = read();
+    const mine = latest;
+    await reading;
+    // Somebody may have pressed something else or left the page.
+    if (latest !== mine || mine?.signal.aborted) return;
+    if (view.state.status === "problem") return;
+    const { problem } =
+      caught instanceof SpotifyError ? caught : new SpotifyError("failed");
+    // Pressing play is refused when the music already plays.
+    const isDone =
+      problem === "refused" &&
+      wanted.otherThan === undefined &&
+      wanted.isPlaying === (known?.isPlaying ?? false);
+    if (!isDone) explain(problem);
+  };
+
+  const sendAll = async () => {
+    if (isSending) return;
+    isSending = true;
+    const current = run;
+    try {
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        // Spotify does not promise to keep the order of commands sent together.
+        // oxlint-disable-next-line no-await-in-loop
+        if (next !== sent) await sendCommand(next);
+        if (run !== current) return;
+        sent = isToggle(next) ? next : null;
+      }
+      isSending = false;
+      schedule(SETTLING[0], () => void read(1));
+    } catch (caught) {
+      reportError(caught, { area: "player", step: "control-playback" });
+      if (run !== current) return;
+      isSending = false;
+      await recover(caught);
+    }
+  };
+
+  return {
+    start() {
+      if (latest) return;
+      failures = 0;
+      void read();
+    },
+    /** Forgets the music, so that nothing outdated is shown at the next start. */
+    stop() {
+      run += 1;
+      latest?.abort();
+      latest = null;
+      clearTimeout(timer);
+      clearTimeout(noticeTimer);
+      known = null;
+      waiting = [];
+      isSending = false;
+      expected = {};
+      sent = null;
+      view = loading;
+      show(view);
+    },
+    press(command: Command) {
+      const { state } = view;
+      if (!latest || state.status !== "playback") return;
+      // An answer from before the command would show the wrong thing.
+      latest.abort();
+      clearTimeout(timer);
+      clearTimeout(noticeTimer);
+      const { playback } = state;
+      if (isToggle(command)) {
+        const isPlaying = command === "play";
+        // Only the last of several quick presses matters.
+        waiting = waiting.filter((other) => !isToggle(other));
+        waiting.push(command);
+        expected = { ...expected, isPlaying };
+        update({
+          state: stateOf({ ...playback, isPlaying, canToggle: true }),
+          refusal: null,
+        });
+      } else {
+        waiting.push(command);
+        // Skipping can also start music that is paused.
+        expected = {
+          otherThan: expected.otherThan ?? playback,
+          skips: (expected.skips ?? 0) + 1,
+        };
+        update({ refusal: null });
+      }
+      void sendAll();
+    },
+  };
+}

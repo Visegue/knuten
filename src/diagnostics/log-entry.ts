@@ -18,6 +18,7 @@ export const steps = {
   "check-calendar-link": "kontrollera en kalenderadress",
   "check-login": "kontrollera inloggningen",
   connect: "koppla ett konto",
+  "control-playback": "styra musiken",
   copy: "kopiera",
   "delete-calendars": "radera sparade händelser",
   "fetch-calendar": "hämta en kalender",

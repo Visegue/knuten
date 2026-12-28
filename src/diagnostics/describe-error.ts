@@ -83,7 +83,8 @@ function findCodes({ code, message }: { code?: unknown; message?: unknown }) {
 /**
  * A line of the stack in Hermes, or in V8, which runs the tests and the web. In
  * development, Expo Router adds the file to the name of a page, such as
- * `SettingsScreen(./settings/index.tsx)`. A name in any other form is left out.
+ * `SettingsScreen(./settings/index.tsx)`. Anything else that
+ * is not a plain name is left out.
  */
 const FRAME =
   /^\s+at (?:(?:async |new )*((?:[gs]et )?[\w$.?<>#-]+)(?:\([^()]*\))?(?: \[as [\w$.<>-]+\])? )?\(?(?:native|\S.* \(native|<anonymous>|index \d+|(?:address at )?\S.*?:(\d+:\d+))\)?$/;

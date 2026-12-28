@@ -1,4 +1,10 @@
-import { SpotifyError, errorFrom, requestPersonal } from "./spotify-login";
+import {
+  SpotifyError,
+  errorFrom,
+  requestPersonal,
+  type SpotifyAnswer,
+  type SpotifyProblem,
+} from "./spotify-login";
 
 /** What the account is playing or has paused. Kept only while it is shown. */
 export type Playback = {
@@ -13,9 +19,19 @@ export type Playback = {
   isPlaying: boolean;
   /** The name of the playback device. */
   device: string | null;
+  /** False for a playback device that Spotify lets nobody control. */
+  isControllable: boolean;
+  /** Whether Spotify allows pausing what plays, or playing what is paused. */
+  canToggle: boolean;
+  canSkipNext: boolean;
+  canSkipPrevious: boolean;
+  /** How much has been played, in milliseconds. */
+  position: number | null;
   /** How much is left, in milliseconds. */
   remaining: number | null;
 };
+
+export type Command = "play" | "pause" | "next" | "previous";
 
 export const SPOTIFY_HOME = "https://open.spotify.com/";
 
@@ -62,6 +78,10 @@ export function parsePlayback(body: unknown): Playback | null {
   const link = asText(asFields(item.external_urls).spotify);
   const { duration_ms: duration } = item;
   const { progress_ms: progress } = answer;
+  const position = typeof progress === "number" ? progress : null;
+  const device = asFields(answer.device);
+  const disallows = asFields(asFields(answer.actions).disallows);
+  const isControllable = device.is_restricted !== true;
   const kind = answer.currently_playing_type === "ad" ? "ad" : "unknown";
   return {
     kind: title ? "described" : kind,
@@ -70,10 +90,16 @@ export function parsePlayback(body: unknown): Playback | null {
     artwork: chooseArtwork(item.images, album.images, show.images),
     link: link?.startsWith(SPOTIFY_HOME) ? link : SPOTIFY_HOME,
     isPlaying,
-    device: asText(asFields(answer.device).name),
+    device: asText(device.name),
+    isControllable,
+    canToggle:
+      isControllable && disallows[isPlaying ? "pausing" : "resuming"] !== true,
+    canSkipNext: isControllable && disallows.skipping_next !== true,
+    canSkipPrevious: isControllable && disallows.skipping_prev !== true,
+    position,
     remaining:
-      typeof duration === "number" && typeof progress === "number"
-        ? Math.max(0, duration - progress)
+      typeof duration === "number" && position !== null
+        ? Math.max(0, duration - position)
         : null,
   };
 }
@@ -96,4 +122,41 @@ export async function requestPlayback(
     throw new SpotifyError("failed", { status: answer.status });
   }
   return parsePlayback(answer.body);
+}
+
+const methods = {
+  play: "PUT",
+  pause: "PUT",
+  next: "POST",
+  previous: "POST",
+} as const satisfies Record<Command, string>;
+
+/** Spotify's documentation leaves these reasons out, so they may change. */
+const reasons = new Map<unknown, SpotifyProblem>([
+  ["PREMIUM_REQUIRED", "no-premium"],
+  ["NO_ACTIVE_DEVICE", "no-device"],
+  ["DEVICE_NOT_CONTROLLABLE", "not-controllable"],
+]);
+
+function commandError(answer: SpotifyAnswer): SpotifyError {
+  const { status, body } = answer;
+  const { reason } = asFields(body?.error);
+  if (status === 401) return new SpotifyError("expired");
+  if (status !== 403 && status !== 404) return errorFrom(answer);
+  const fallback = status === 404 ? "no-device" : "refused";
+  return new SpotifyError(reasons.get(reason) ?? fallback, { status });
+}
+
+/** Spotify sends it to the playback device that the account uses. */
+export async function requestCommand(
+  accessToken: string,
+  command: Command,
+): Promise<void> {
+  const answer = await requestPersonal(
+    `me/player/${command}`,
+    accessToken,
+    undefined,
+    methods[command],
+  );
+  if (answer.status >= 300) throw commandError(answer);
 }

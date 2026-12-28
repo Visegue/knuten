@@ -43,11 +43,19 @@ export type SpotifyProblem =
   | "busy"
   | "server-error"
   | "interrupted"
+  | "no-premium"
+  | "no-device"
+  | "not-controllable"
+  | "refused"
   | "ios-only"
   | "failed";
 
 /** Answers that Knuten cannot explain, so the log needs to tell about them. */
-const unexplained: readonly SpotifyProblem[] = ["failed", "server-error"];
+const unexplained: readonly SpotifyProblem[] = [
+  "failed",
+  "refused",
+  "server-error",
+];
 
 /** Spotify's terms only leave room for the status in the log. */
 type SpotifyFacts = Pick<ErrorFacts, "status" | "origin"> & {
@@ -153,10 +161,12 @@ export const requestPersonal = (
   path: string,
   accessToken: string,
   signal?: AbortSignal,
+  method: "GET" | "POST" | "PUT" = "GET",
 ): Promise<SpotifyAnswer> =>
   request(
     `https://api.spotify.com/v1/${path}`,
     {
+      method,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         // Asks iOS not to keep the answer in its network cache.

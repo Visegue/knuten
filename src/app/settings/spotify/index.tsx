@@ -40,6 +40,10 @@ const problemTexts: Record<SpotifyProblem, string> = {
   "server-error": "Spotify har problem just nu. Försök igen senare.",
   interrupted:
     "Kontot eller app-id:t togs bort under inloggningen, så inget sparades.",
+  "no-premium": "Kontot behöver Spotify Premium.",
+  "no-device": "Ingen uppspelningsenhet är aktiv.",
+  "not-controllable": "Uppspelningsenheten går inte att styra.",
+  refused: "Spotify utförde inte kommandot. Försök igen.",
   "ios-only": "Det går bara att koppla Spotify i appen på iPad och iPhone.",
   failed: "Något gick fel i kontakten med Spotify. Försök igen.",
 };

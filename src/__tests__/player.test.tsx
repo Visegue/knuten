@@ -9,7 +9,7 @@ import { sampleFamily } from "@/calendar/sample-calendar-source";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { parsePlayback } from "@/spotify/playback";
 import { SpotifyProvider, useSpotify } from "@/spotify/spotify-provider";
-import { IDLE_INTERVAL, PLAYING_INTERVAL } from "@/spotify/use-playback";
+import { IDLE_INTERVAL, PLAYING_INTERVAL } from "@/spotify/follow-playback";
 import {
   answers,
   APP_ID,
@@ -475,6 +475,11 @@ describe("reads Spotify's answer", () => {
       link: "https://open.spotify.com/episode/1",
       isPlaying: true,
       device: "Köket",
+      isControllable: true,
+      canToggle: true,
+      canSkipNext: true,
+      canSkipPrevious: true,
+      position: 60_000,
       remaining: 140_000,
     });
   });

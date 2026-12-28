@@ -12,7 +12,12 @@ import {
 import { reporting } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { createQueue } from "@/settings/in-order";
-import { requestPlayback, type Playback } from "./playback";
+import {
+  requestCommand,
+  requestPlayback,
+  type Command,
+  type Playback,
+} from "./playback";
 import {
   SpotifyError,
   logIn,
@@ -48,6 +53,8 @@ type SpotifyState = {
    * without asking Spotify, for as long as Spotify has told Knuten to wait.
    */
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
+  /** Throws a SpotifyError if the command was refused or did not arrive. */
+  sendCommand: (command: Command) => Promise<void>;
   /** Uses the saved app ID when none is given. */
   connect: (appId?: string) => Promise<void>;
   /** Throws a SpotifyError if the login no longer works. */
@@ -205,21 +212,25 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     return result;
   };
 
+  /** Makes a request for the connected account. */
+  const askSpotify = async <Result,>(
+    ask: (accessToken: string) => Promise<Result>,
+  ): Promise<Result> => {
+    const { appId, account } = await read();
+    if (!appId || !account) throw new SpotifyError("interrupted");
+    return withinLimit(appId, () => asAccount(appId, account, ask));
+  };
+
   return {
     setPlayerSize: async (playerSize: PlayerSize) => {
       // Shown at once, and until the app closes even if it cannot be saved.
       show((current) => ({ ...current, playerSize }));
       await save((current) => ({ ...current, playerSize }));
     },
-    fetchPlayback: async (signal: AbortSignal) => {
-      const { appId, account } = await read();
-      if (!appId || !account) throw new SpotifyError("interrupted");
-      return withinLimit(appId, () =>
-        asAccount(appId, account, (accessToken) =>
-          requestPlayback(accessToken, signal),
-        ),
-      );
-    },
+    fetchPlayback: (signal: AbortSignal) =>
+      askSpotify((accessToken) => requestPlayback(accessToken, signal)),
+    sendCommand: (command: Command) =>
+      askSpotify((accessToken) => requestCommand(accessToken, command)),
     connect: (input?: string) =>
       reporting({ area: "spotify-login", step: "connect" }, async () => {
         const removalsBefore = removals;

@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image as Artwork } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -6,14 +7,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCalendar } from "@/calendar/calendar-provider";
 import { formatMoment } from "@/domain/format";
-import { SPOTIFY_HOME, type Playback } from "@/spotify/playback";
+import type { PlaybackState } from "@/spotify/follow-playback";
+import { SPOTIFY_HOME, type Command, type Playback } from "@/spotify/playback";
 import type { SpotifyProblem } from "@/spotify/spotify-login";
 import { useSpotify, type ConnectedAccount } from "@/spotify/spotify-provider";
-import { usePlayback, type PlaybackState } from "@/spotify/use-playback";
+import { usePlayback } from "@/spotify/use-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 import { openLink } from "./open-link";
-import { TextButton } from "./text-button";
+import { TextButton, type IconName } from "./text-button";
 
 /** Lets text grow for those who need it without covering the calendar. */
 const LARGEST_TEXT = 1.8;
@@ -37,6 +39,59 @@ const undescribed: Record<Exclude<Playback["kind"], "described">, string> = {
   ad: "Reklam",
   unknown: "Spelar något som Spotify inte beskriver",
 };
+
+type Press = (command: Command) => void;
+
+function ControlButton({
+  label,
+  icon,
+  isEnabled,
+  onPress,
+}: {
+  label: string;
+  icon: IconName;
+  isEnabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !isEnabled }}
+      disabled={!isEnabled}
+      onPress={onPress}
+      style={[styles.control, !isEnabled && styles.controlDisabled]}
+    >
+      <Ionicons name={icon} size={28} color={colors.onColor} />
+    </Pressable>
+  );
+}
+
+function Controls({ playback, press }: { playback: Playback; press: Press }) {
+  const { isPlaying, canToggle, canSkipNext, canSkipPrevious } = playback;
+  return (
+    <View style={styles.controls}>
+      <ControlButton
+        label="Föregående låt"
+        icon="play-skip-back"
+        isEnabled={canSkipPrevious}
+        onPress={() => press("previous")}
+      />
+      <ControlButton
+        label={isPlaying ? "Pausa" : "Spela"}
+        icon={isPlaying ? "pause" : "play"}
+        isEnabled={canToggle}
+        onPress={() => press(isPlaying ? "pause" : "play")}
+      />
+      <ControlButton
+        label="Nästa låt"
+        icon="play-skip-forward"
+        isEnabled={canSkipNext}
+        onPress={() => press("next")}
+      />
+    </View>
+  );
+}
 
 function NowPlaying({
   playback,
@@ -140,6 +195,27 @@ function Message({
   );
 }
 
+/** Why a command did nothing, or why the music cannot be controlled. */
+function describeRefusal(
+  problem: SpotifyProblem,
+  { device }: Playback,
+): string {
+  switch (problem) {
+    case "no-premium":
+      return "Kontot behöver Spotify Premium för att styra musiken här.";
+    case "no-device":
+      return "Ingen uppspelningsenhet är aktiv. Starta musiken i Spotify först.";
+    case "not-controllable":
+      return `${device ?? "Uppspelningsenheten"} går inte att styra från Knuten.`;
+    case "unreachable":
+      return "Spotify gick inte att nå. Kontrollera internetanslutningen.";
+    case "server-error":
+      return "Spotify har problem just nu. Försök igen.";
+    default:
+      return "Spotify utförde inte kommandot. Försök igen.";
+  }
+}
+
 function describeProblem(
   problem: SpotifyProblem,
   retryAt: Date | null,
@@ -212,12 +288,58 @@ function Contents({
   }
 }
 
-/** Follows the music for as long as it is shown. */
-function MiniPlayer(props: { retry: () => void; account: ConnectedAccount }) {
-  return <Contents state={usePlayback()} {...props} />;
+/** Follows and controls the music for as long as it is shown. */
+function MiniPlayer({
+  retry,
+  account,
+  hide,
+}: {
+  retry: () => void;
+  account: ConnectedAccount;
+  hide: () => void;
+}) {
+  const { isTablet } = useLayout();
+  const { state, refusal, press } = usePlayback();
+  const playback = state.status === "playback" ? state.playback : null;
+  const problem =
+    playback?.isControllable === false ? "not-controllable" : refusal;
+  const controls = playback && <Controls playback={playback} press={press} />;
+
+  return (
+    <>
+      {playback && problem && (
+        <Text
+          accessibilityRole="alert"
+          maxFontSizeMultiplier={LARGEST_TEXT}
+          style={styles.refusal}
+        >
+          {describeRefusal(problem, playback)}
+        </Text>
+      )}
+      <View style={styles.row}>
+        <Contents state={state} retry={retry} account={account} />
+        {isTablet && controls}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dölj spelaren"
+          onPress={hide}
+          style={styles.hideButton}
+        >
+          <Text
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            style={styles.hideButtonText}
+          >
+            Dölj
+          </Text>
+        </Pressable>
+      </View>
+      {/* A phone has no room for them beside the title. */}
+      {!isTablet && controls}
+    </>
+  );
 }
 
-/** Shows what the account plays, set apart from the calendar above it. */
+/** Shows and controls what the account plays, set apart from the calendar. */
 export function Player({ account }: { account: ConnectedAccount }) {
   const { playerSize, setPlayerSize } = useSpotify();
   const [attempt, setAttempt] = useState(0);
@@ -260,20 +382,8 @@ export function Player({ account }: { account: ConnectedAccount }) {
         key={attempt}
         account={account}
         retry={() => setAttempt(attempt + 1)}
+        hide={() => change("hidden")}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Dölj spelaren"
-        onPress={() => change("hidden")}
-        style={styles.hideButton}
-      >
-        <Text
-          maxFontSizeMultiplier={LARGEST_TEXT}
-          style={styles.hideButtonText}
-        >
-          Dölj
-        </Text>
-      </Pressable>
     </View>
   );
 }
@@ -300,13 +410,34 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   mini: {
-    alignItems: "center",
     backgroundColor: colors.player,
-    columnGap: spacing.sm + spacing.xs,
-    flexDirection: "row",
+    justifyContent: "center",
     minHeight: 88,
     paddingTop: spacing.sm,
   },
+  row: {
+    alignItems: "center",
+    columnGap: spacing.sm + spacing.xs,
+    flexDirection: "row",
+  },
+  refusal: {
+    color: colors.onColor,
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    paddingBottom: spacing.sm,
+  },
+  controls: {
+    alignSelf: "center",
+    columnGap: spacing.sm,
+    flexDirection: "row",
+  },
+  control: {
+    alignItems: "center",
+    height: 56,
+    justifyContent: "center",
+    width: 56,
+  },
+  controlDisabled: { opacity: 0.35 },
   hideButton: {
     alignItems: "center",
     justifyContent: "center",
