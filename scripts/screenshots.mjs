@@ -101,7 +101,7 @@ const errorLog = JSON.stringify([
 /**
  * `shows` is a text that is visible once the scene is ready. `spotify` is the
  * saved connection, and `errorLog` the saved errors. An answer of null means that Spotify cannot be reached.
- * `press` is a text to press first. `isWholePage` is false for scenes that show
+ * `press` is a text to press first, and `pressLabel` the name of an icon. `isWholePage` is false for scenes that show
  * how much of the screen something takes up.
  */
 const scenes = [
@@ -193,6 +193,36 @@ const scenes = [
     shows: "Väderpodden",
   },
   {
+    name: "player-refused",
+    answers: {
+      [`${player}/pause`]: {
+        status: 403,
+        json: { error: { status: 403, reason: "PREMIUM_REQUIRED" } },
+      },
+    },
+    pressLabel: "Pausa",
+    shows: "behöver Spotify Premium",
+  },
+  {
+    name: "player-no-device",
+    answers: {
+      [player]: { json: { ...playing, is_playing: false } },
+      [`${player}/play`]: { status: 404, json: {} },
+    },
+    answersAfterPress: { [player]: { status: 204 } },
+    pressLabel: "Spela",
+    shows: "Ingen uppspelningsenhet är aktiv",
+  },
+  {
+    name: "player-not-controllable",
+    answers: {
+      [player]: {
+        json: { ...playing, device: { name: "Köket", is_restricted: true } },
+      },
+    },
+    shows: "går inte att styra",
+  },
+  {
     name: "player-ad",
     answers: {
       [player]: {
@@ -265,6 +295,7 @@ async function photograph(browser, origin, scene, size) {
   });
   try {
     const page = await context.newPage();
+    let isPressed = false;
     page.on("pageerror", (error) => problems.push(error.message));
     await page.clock.setFixedTime(now);
     await page.addInitScript(
@@ -278,7 +309,11 @@ async function photograph(browser, origin, scene, size) {
       async (route) => {
         const { host, pathname } = new URL(route.request().url());
         const address = host + pathname;
-        const answer = { ...usualAnswers, ...scene.answers }[address];
+        const answer = {
+          ...usualAnswers,
+          ...scene.answers,
+          ...(isPressed && scene.answersAfterPress),
+        }[address];
         if (answer === undefined) problems.push(`no answer for ${address}`);
         if (!answer) return route.abort();
         return route.fulfill({
@@ -286,12 +321,19 @@ async function photograph(browser, origin, scene, size) {
           headers: {
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Headers": "Authorization, Cache-Control",
+            "Access-Control-Allow-Methods": "GET, POST, PUT",
           },
         });
       },
     );
     await page.goto(origin + scene.path);
+    if (scene.answersAfterPress) {
+      await page.getByLabel(scene.pressLabel, { exact: true }).waitFor();
+    }
+    isPressed = true;
     if (scene.press) await page.getByText(scene.press).click();
+    if (scene.pressLabel)
+      await page.getByLabel(scene.pressLabel, { exact: true }).click();
     await page.getByText(scene.shows).first().waitFor({ timeout: 15_000 });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("networkidle");

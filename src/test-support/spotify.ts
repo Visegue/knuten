@@ -38,22 +38,37 @@ type Answer = {
   body: unknown;
   headers?: Record<string, string>;
 };
-const usualAnswers = (): Record<"token" | "me" | "player", Answer> => ({
+type Name = "token" | "me" | "player" | "play" | "pause" | "next" | "previous";
+const done: Answer = { status: 204, body: "" };
+const usualAnswers = (): Record<Name, Answer> => ({
   token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
   me: { body: { id: "ada", display_name: "Ada" } },
   player: { body: playing },
+  play: done,
+  pause: done,
+  next: done,
+  previous: done,
 });
 
 /** What Spotify answers, by the last part of the address. */
 export const answers = usualAnswers();
 /** What Spotify has been asked since `fakeSpotify()`. */
-export const requests: { url: string; body: URLSearchParams }[] = [];
+export const requests: {
+  method: string;
+  url: string;
+  body: URLSearchParams;
+}[] = [];
 
 const pathOf = (url: string) => new URL(url).pathname;
 
 export const respond: typeof fetch = async (input, init) => {
   const url = String(input);
-  requests.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
+  const method = init?.method ?? "GET";
+  requests.push({
+    method,
+    url,
+    body: new URLSearchParams(String(init?.body ?? "")),
+  });
   const name = pathOf(url).split("/").at(-1) as keyof typeof answers;
   const { status = 200, body, headers } = answers[name];
   // A Response with this status refuses to have a body, even an empty one.

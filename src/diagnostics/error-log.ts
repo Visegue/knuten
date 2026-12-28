@@ -176,7 +176,11 @@ export function createErrorLog({ storage, installation, startedAt }: Options) {
     report(caught: unknown, place: Place, isFatal = false): void {
       try {
         if (typeof caught === "object" && caught !== null) {
-          if (reported.has(caught)) return;
+          if (reported.has(caught)) {
+            // It may still be waiting to be written.
+            if (isFatal) writeQuietly();
+            return;
+          }
           reported.add(caught);
         }
         add(caught, place, isFatal);

@@ -25,7 +25,7 @@ import {
   press,
   respond,
 } from "@/test-support/spotify";
-import { PLAYING_INTERVAL } from "@/spotify/use-playback";
+import { PLAYING_INTERVAL } from "@/spotify/follow-playback";
 import * as RootLayout from "../app/_layout";
 import FamilyScreen from "../app/index";
 import CalendarSettingsScreen from "../app/settings/calendar/[id]";

@@ -172,6 +172,15 @@ it.each(["inte json", "{}", "null", '[null, 7, {"area":"calendar"}]'])(
   },
 );
 
+it("writes an error at once when it turns out to be fatal", () => {
+  const log = start();
+  log.report(failure(401), place);
+  const error = failure(403);
+  log.report(error, place);
+  log.report(error, place, true);
+  expect(JSON.parse(saved!)).toMatchObject([{ count: 1 }, { count: 1 }]);
+});
+
 it("keeps the entries that are not damaged", () => {
   const log = start();
   log.report(failure(), place);

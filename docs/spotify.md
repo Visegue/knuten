@@ -16,14 +16,15 @@ The [terms](https://developer.spotify.com/terms) let AI tools read Spotify's doc
 
 ## Errors
 
-| Answer                      | Meaning                                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `400 invalid_client`        | Spotify does not recognise the app ID                                                                                                                        |
-| `400 invalid_grant`         | The login has ended, or a one-time code was refused                                                                                                          |
-| `403` from `/me`            | The account is missing from the app's [user list](https://developer.spotify.com/documentation/web-api/concepts/user-management). Logging in still works then |
-| `403` from a player command | The command was refused. Pressing play twice gave this once, perhaps because music was already playing. Read the state again                                 |
-| `429`                       | [Too many requests](https://developer.spotify.com/documentation/web-api/concepts/rate-limits). Wait for `Retry-After`                                        |
-| `429` with `QUOTA_EXCEEDED` | The quota is used up. Ask nothing more until `Retry-After` has passed, which can take much longer                                                            |
+| Answer                      | Meaning                                                                                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400 invalid_client`        | Spotify does not recognise the app ID                                                                                                                                                              |
+| `400 invalid_grant`         | The login has ended, or a one-time code was refused                                                                                                                                                |
+| `403` from `/me`            | The account is missing from the app's [user list](https://developer.spotify.com/documentation/web-api/concepts/user-management). Logging in still works then                                       |
+| `403` from a player command | The command was refused. `reason` can be `PREMIUM_REQUIRED` or `DEVICE_NOT_CONTROLLABLE`. Pressing play twice gave `UNKNOWN` once, perhaps because music was already playing. Read the state again |
+| `404` from a player command | No playback device is active, usually with the reason `NO_ACTIVE_DEVICE`                                                                                                                           |
+| `429`                       | [Too many requests](https://developer.spotify.com/documentation/web-api/concepts/rate-limits). Wait for `Retry-After`                                                                              |
+| `429` with `QUOTA_EXCEEDED` | The quota is used up. Ask nothing more until `Retry-After` has passed, which can take much longer                                                                                                  |
 
 Spotify does not publish how many requests are allowed. Knuten asks what is playing every 10 seconds while music plays, when a track ends, and every 30 seconds otherwise. It only asks while the mini player is shown, so nothing is fetched when it is hidden, another page is open or the app is in the background. A `Retry-After` holds for everything Knuten asks with the same app ID, whatever is shown or pressed. It is forgotten when the app is closed.
 
@@ -38,6 +39,14 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - [`/me/player`](https://developer.spotify.com/documentation/web-api/reference/get-information-about-the-users-current-playback) answers `204` when nothing is playing. Without `additional_types=episode` it says nothing about podcasts.
 - An ad has no `item`, only `currently_playing_type`. Local files have no artwork and no address in Spotify.
 - `401` means that the access token has ended early. Renew it and try once more.
+
+## Controlling the music
+
+- [Play](https://developer.spotify.com/documentation/web-api/reference/start-a-users-playback), pause, next and previous go to the active playback device and answer `204`. The documentation no longer lists the reasons for refusing them, so treat an unknown reason like a missing one.
+- Spotify does not promise to keep the order of commands sent together. Knuten sends one at a time, and only the last of several quick presses on play and pause.
+- Never send next or previous again after an error, since [they can run twice](https://developer.spotify.com/documentation/web-api/concepts/api-calls). `401` is the exception, because the command was never carried out.
+- The state can be outdated for a moment after a command. Knuten shows what the command should lead to and asks again after 0.3, 1 and 2.5 seconds until the answer agrees. This delay is our guess. After a refused command it asks at once and again 1.5 seconds later.
+- `actions.disallows` lists what is not possible right now. We read `true` as not allowed, which the documentation does not spell out.
 
 ## Showing content
 
