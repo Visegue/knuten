@@ -54,6 +54,7 @@ const problemTexts: Record<SpotifyProblem, string> = {
   "no-device": "Ingen uppspelningsenhet är aktiv.",
   "device-gone": "Uppspelningsenheten är inte tillgänglig just nu.",
   "not-controllable": "Uppspelningsenheten går inte att styra.",
+  "playlist-gone": "Spellistan finns inte kvar.",
   refused: "Spotify utförde inte kommandot. Försök igen.",
   "ios-only": "Det går bara att koppla Spotify i appen på iPad och iPhone.",
   failed: "Något gick fel i kontakten med Spotify. Försök igen.",

@@ -67,6 +67,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 
 - [`/me/playlists`](https://developer.spotify.com/documentation/web-api/reference/get-a-list-of-current-users-playlists) gives the ones the account has made or saved. Knuten asks for 20 at a time and shows one page at a time, since more than 20 may not be shown together. Collaborative playlists need the scope `playlist-read-collaborative`, which only logins made from this version have.
 - Playing with a `context_uri` starts the playlist where the account plays. Spotify answers `404` both when no device is active and when the playlist is gone. Knuten then looks for an active device to tell which it was, and never moves music that plays. When a device was named, it looks for that device instead.
+- Spotify can also accept a playlist that is gone, and then the music stops. Knuten therefore looks for the playlist in `/me/playlists` before starting it, first where it was last seen. If that fails or takes more than three seconds, it starts the playlist anyway.
 
 ## Showing content
 

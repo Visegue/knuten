@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image as Artwork } from "expo-image";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCalendar } from "@/calendar/calendar-provider";
@@ -89,7 +89,7 @@ function PlaylistRow({
 
 /** Lists the account's playlists, one page at a time, and starts them. */
 export function PlaylistList({
-  view: { state },
+  view: { state, refusal },
   press,
 }: {
   view: PlayerView;
@@ -106,6 +106,12 @@ export function PlaylistList({
     fetchPage,
     "fetch-playlists",
   );
+
+  // What is gone should not be offered again.
+  const isGone = refusal?.problem === "playlist-gone";
+  useEffect(() => {
+    if (isGone) refresh();
+  }, [isGone, refresh]);
 
   const playback = state.status === "playback" ? state.playback : null;
   const canStart = playback !== null || state.status === "nothing";
@@ -134,6 +140,7 @@ export function PlaylistList({
       )}
       {answer?.playlists.map((playlist, index) => {
         const { uri, name } = playlist;
+        const position = page * PAGE_SIZE + index;
         const isCurrent = playback?.context === uri;
         const activity = playback?.isPlaying ? "Spelas nu" : "Pausad";
         return (
@@ -144,7 +151,7 @@ export function PlaylistList({
             status={isCurrent ? activity : null}
             start={
               canStart
-                ? () => press({ type: "playlist", uri, name })
+                ? () => press({ type: "playlist", uri, name, position })
                 : undefined
             }
           />

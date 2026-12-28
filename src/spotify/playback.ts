@@ -48,7 +48,14 @@ export type Command =
   /** Starts the music on a device when it does not play anywhere. */
   | { type: "start"; device: PlaybackDevice }
   /** Starts a playlist, where the account plays unless a device is named. */
-  | { type: "playlist"; uri: string; name: string; device?: PlaybackDevice }
+  | {
+      type: "playlist";
+      uri: string;
+      name: string;
+      /** Where it was seen among the account's playlists, counted from 0. */
+      position: number;
+      device?: PlaybackDevice;
+    }
   | { type: "volume"; device: PlaybackDevice; percent: number };
 
 export const SPOTIFY_HOME = "https://open.spotify.com/";

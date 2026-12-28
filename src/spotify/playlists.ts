@@ -1,6 +1,6 @@
 import { chooseArtwork } from "./artwork";
 import { asFields, asList, asText } from "./fields";
-import { getPersonal } from "./spotify-login";
+import { getPersonal, SpotifyError } from "./spotify-login";
 import { SPOTIFY_HOME } from "./playback";
 
 /** Kept only while it is shown. */
@@ -55,4 +55,36 @@ export async function requestPlaylists(
   return parsePlaylists(
     await getPersonal(`me/playlists?${query}`, accessToken, signal),
   );
+}
+
+/** The most that Spotify gives at a time. None of these are shown. */
+const CHECK_SIZE = 50;
+
+/**
+ * Whether the account still has a playlist. Looks first around `position`,
+ * where it was last seen, and then through the rest in case it has moved.
+ */
+export async function isListed(
+  accessToken: string,
+  uri: string,
+  position: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const look = async (part: number) => {
+    const query = `limit=${CHECK_SIZE}&offset=${part * CHECK_SIZE}`;
+    const { playlists, total } = parsePlaylists(
+      await getPersonal(`me/playlists?${query}`, accessToken, signal),
+    );
+    return { isHere: playlists.some((other) => other.uri === uri), total };
+  };
+  const likely = Math.floor(position / CHECK_SIZE);
+  const { isHere, total } = await look(likely);
+  if (isHere) return true;
+  if (total === null) throw new SpotifyError("failed");
+  for (let part = 0; part * CHECK_SIZE < total; part += 1) {
+    // Most accounts have few parts, and the first ones can be enough.
+    // oxlint-disable-next-line no-await-in-loop
+    if (part !== likely && (await look(part)).isHere) return true;
+  }
+  return false;
 }
