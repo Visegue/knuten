@@ -360,6 +360,17 @@ const scenes = [
     shows: "Bo behöver logga in igen",
   },
   {
+    name: "player-playlist-gone",
+    spotify: large,
+    pressLabel: "Fredagsmys. Ada",
+    answersAfterPress: {
+      "api.spotify.com/v1/me/playlists": {
+        json: { items: playlists.items.slice(1), next: null, total: 2 },
+      },
+    },
+    shows: "finns inte kvar bland kontots spellistor",
+  },
+  {
     name: "player-large-long-title",
     spotify: large,
     answers: {

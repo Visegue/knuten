@@ -1,5 +1,11 @@
 import { reportError } from "@/diagnostics/report-error";
-import { goBack, positionAt, type Command, type Playback } from "./playback";
+import {
+  goBack,
+  positionAt,
+  type Command,
+  type Playback,
+  type PlaylistCommand,
+} from "./playback";
 import { SpotifyError, type SpotifyProblem } from "./spotify-login";
 
 /** Spotify does not say how often it may be asked, so this is a careful guess. */
@@ -10,6 +16,8 @@ const LONGEST_RETRY = 60_000;
 const LONGEST_TIMER = 60 * 60_000;
 /** Spotify needs a moment before its answers show what a command did. */
 const SETTLING = [300, 700, 1500] as const;
+/** Some speakers need longer before a playlist starts. */
+const STARTING = 4000;
 /** How long a refused command is explained. */
 const NOTICE_TIME = 10_000;
 
@@ -25,8 +33,6 @@ export type Refusal = {
   /** Null when no command was needed to find out. */
   command: Command | null;
 };
-
-type PlaylistCommand = Extract<Command, { type: "playlist" }>;
 
 export type PlayerView = {
   state: PlaybackState;
@@ -88,8 +94,8 @@ type Expected = {
   volume?: number | undefined;
   /** The volume before it was changed. */
   volumeBefore?: number | null | undefined;
-  /** The playlist that should play. */
-  context?: string | undefined;
+  /** What should play. */
+  playlist?: PlaylistCommand | undefined;
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
   /** The earliest place gone to since the last answer that agreed. */
@@ -148,8 +154,16 @@ function foresee(playback: Playback, command: Command): Playback {
   }
 }
 
+const hasChanged = (playback: Playback, before: Playback): boolean =>
+  playback.link !== before.link ||
+  playback.title !== before.title ||
+  // The same track has started over.
+  (playback.position ?? 0) < (before.position ?? 0);
+
 type Source = {
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
+  /** Throws if the account no longer has it. */
+  checkPlaylist: (command: PlaylistCommand) => Promise<void>;
   sendCommand: (command: Command) => Promise<void>;
 };
 
@@ -159,7 +173,7 @@ type Source = {
  * as soon as they agree, or when they have had time to.
  */
 export function createFollower(
-  { fetchPlayback, sendCommand }: Source,
+  { fetchPlayback, checkPlaylist, sendCommand }: Source,
   show: (view: PlayerView) => void,
 ) {
   let view = loading;
@@ -182,6 +196,8 @@ export function createFollower(
   let sent: Command["type"] | null = null;
   /** Whether Spotify has accepted a command that may not show yet. */
   let isSettling = false;
+  /** The last playlist that Spotify accepted without starting it. */
+  let late: PlaylistCommand | null = null;
   /** Counts starts, so that a command from before a stop changes nothing. */
   let run = 0;
 
@@ -202,7 +218,7 @@ export function createFollower(
       device,
       volume,
       volumeBefore,
-      context,
+      playlist,
       sought,
     } = expected;
     if (!playback) return isPlaying === false;
@@ -217,7 +233,7 @@ export function createFollower(
       // A small step is within the margin before it has been taken.
       if (actual === volumeBefore && actual !== volume) return false;
     }
-    if (context !== undefined && context !== playback.context) return false;
+    if (playlist && playlist.uri !== playback.context) return false;
     // Without a skip before it, another track has already taken over.
     if (sought && (otherThan || sought.link === playback.link)) {
       const actual = positionAt(playback, Date.now()) ?? 0;
@@ -225,12 +241,18 @@ export function createFollower(
       if (actual < wanted - MOST_BEHIND) return false;
       if (actual > wanted + MOST_AHEAD) return false;
     }
-    if (!otherThan) return true;
+    return !otherThan || hasChanged(playback, otherThan);
+  };
+
+  /** Whether Spotify accepted a playlist, and then nothing came of it. */
+  const isMissing = (playback: Playback | null): boolean => {
+    const { playlist, isPlaying, otherThan } = expected;
+    if (!playlist || !isPlaying) return false;
+    if (!playback?.isPlaying) return true;
     return (
-      playback.link !== otherThan.link ||
-      playback.title !== otherThan.title ||
-      // The same track has started over.
-      (playback.position ?? 0) < (otherThan.position ?? 0)
+      playlist.uri !== playback.context &&
+      otherThan !== undefined &&
+      !hasChanged(playback, otherThan)
     );
   };
 
@@ -256,6 +278,11 @@ export function createFollower(
       heard = playback ?? heard;
       // Choosing a device should move this music, not replace it.
       if (playback?.isPlaying && view.unplaced) update({ unplaced: null });
+      const isWaiting = isMissing(playback);
+      if (isWaiting && attempt === SETTLING.length) {
+        schedule(STARTING, () => void read(attempt + 1));
+        return;
+      }
       const nextDelay = SETTLING[attempt];
       const isDone = nextDelay === undefined || hasCaughtUp(playback);
       if (isDone) update({ state: stateOf(playback) });
@@ -264,10 +291,22 @@ export function createFollower(
         schedule(nextDelay, () => void read(attempt + 1));
         return;
       }
+      const { playlist } = expected;
       expected = {};
       sent = null;
       isSettling = false;
-      delay = nextUpdate(playback);
+      // It can still be on its way.
+      delay = isWaiting ? PLAYING_INTERVAL : nextUpdate(playback);
+      const hasStarted = late?.uri === playback?.context && playback?.isPlaying;
+      if (late && hasStarted && view.refusal?.command === late) {
+        update({ refusal: null });
+      }
+      if (isWaiting && playlist) {
+        late = playlist;
+        const error = new SpotifyError("refused");
+        reportError(error, { area: "player", step: "control-playback" });
+        explain({ problem: error.problem, command: playlist });
+      }
     } catch (caught) {
       // Also when nobody waits for the answer any more.
       reportError(caught, { area: "player", step: "fetch-playback" });
@@ -376,6 +415,27 @@ export function createFollower(
     }
   };
 
+  /** False if the playlist is gone and there is more to do. */
+  const canStart = async (command: PlaylistCommand): Promise<boolean> => {
+    const current = run;
+    try {
+      await checkPlaylist(command);
+      return true;
+    } catch (caught) {
+      if (run !== current) return false;
+      const isReplaced = waiting.some(({ type }) => type === "playlist");
+      if (waiting.length === 0) throw caught;
+      reportError(caught, { area: "player", step: "control-playback" });
+      if (isReplaced) return false;
+      // What was pressed meanwhile is about the music that goes on.
+      if (expected.playlist) {
+        expected = { ...expected, playlist: undefined, otherThan: undefined };
+      }
+      explain({ problem: "playlist-gone", command });
+      return false;
+    }
+  };
+
   const sendAll = async () => {
     if (isSending) return;
     isSending = true;
@@ -383,6 +443,13 @@ export function createFollower(
     let next: Command | undefined;
     try {
       while ((next = waiting.shift())) {
+        // oxlint-disable-next-line no-await-in-loop
+        if (next.type === "playlist" && !(await canStart(next))) {
+          if (run !== current) return;
+          continue;
+        }
+        // Nobody waits for it any more.
+        if (run !== current) return;
         // Spotify does not promise to keep the order of commands sent together.
         // oxlint-disable-next-line no-await-in-loop
         if (next.type !== sent) await trySending(next);
@@ -461,10 +528,10 @@ export function createFollower(
           volumeBefore: undefined,
         };
       } else if (command.type === "playlist") {
-        const { uri, device } = command;
+        const { device } = command;
         expected = {
           isPlaying: true,
-          context: uri,
+          playlist: command,
           device: device?.id ?? undefined,
           otherThan: beforeSkip(),
           earliest: expected.earliest,
@@ -479,11 +546,11 @@ export function createFollower(
         expected = {
           ...expected,
           isPlaying: undefined,
-          context: undefined,
+          playlist: undefined,
           sought: undefined,
           otherThan: beforeSkip(),
           // A playlist that has not started yet is a step on the way too.
-          skips: (expected.skips ?? (expected.context ? 1 : 0)) + 1,
+          skips: (expected.skips ?? (expected.playlist ? 1 : 0)) + 1,
         };
       }
       const foreseen = playback && foresee(playback, command);

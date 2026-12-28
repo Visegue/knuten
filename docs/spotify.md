@@ -60,13 +60,14 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - [Moving the music](https://developer.spotify.com/documentation/web-api/reference/transfer-a-users-playback) without `play` keeps paused music paused. Naming a `device_id` when playing starts the music there. Knuten only does that when Spotify answers that no device is active, or when somebody picks a device while nothing plays.
 - The preferred playback device is found by its ID, or by name and kind if the ID has changed.
 - Volume is in percent and only for devices with `supports_volume`. A device may round it, so Knuten accepts an answer within 4 percent. The request names the device, since the music may be on its way to another one.
-- The state can be outdated for a moment after a command. Knuten shows what the command should lead to and asks again after 0.3, 1 and 2.5 seconds until the answer agrees. This delay is our guess. After a refused command it asks at once and again 1.5 seconds later.
+- The state can be outdated for a moment after a command. Knuten shows what the command should lead to and asks again after 0.3, 1 and 2.5 seconds until the answer agrees. A playlist that has not started by then gets one more try 4 seconds later, before Knuten says that it did not start. These delays are our guesses. After a refused command it asks at once and again 1.5 seconds later.
 - `actions.disallows` lists what is not possible right now. We read `true` as not allowed, which the documentation does not spell out.
 
 ## Playlists
 
 - [`/me/playlists`](https://developer.spotify.com/documentation/web-api/reference/get-a-list-of-current-users-playlists) gives the ones the account has made or saved. Knuten asks for 20 at a time and shows one page at a time, since more than 20 may not be shown together. Collaborative playlists need the scope `playlist-read-collaborative`, which only logins made from this version have.
 - Playing with a `context_uri` starts the playlist where the account plays. Spotify answers `404` both when no device is active and when the playlist is gone. Knuten then looks for an active device to tell which it was, and never moves music that plays. When a device was named, it looks for that device instead.
+- Spotify can also accept a playlist that is gone, and then the music stops. Knuten therefore looks for the playlist in `/me/playlists` before starting it, first where it was last seen. If that fails or takes more than three seconds, it starts the playlist anyway.
 
 ## Showing content
 

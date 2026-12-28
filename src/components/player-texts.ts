@@ -20,6 +20,10 @@ export function describeRefusal(
       return `${device ?? "Den förvalda enheten"} är inte tillgänglig just nu. Välj en annan enhet.`;
     case "not-controllable":
       return `${device ?? current ?? "Uppspelningsenheten"} går inte att styra från Knuten.`;
+    case "playlist-gone":
+      return command?.type === "playlist"
+        ? `${command.name} finns inte kvar bland kontots spellistor.`
+        : "Spellistan finns inte kvar.";
     case "unreachable":
       return "Spotify gick inte att nå. Kontrollera internetanslutningen.";
     case "busy":

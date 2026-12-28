@@ -9,7 +9,7 @@ import { useWhileShown } from "./use-while-shown";
  * shown. Nothing is fetched or remembered otherwise.
  */
 export function usePlayback() {
-  const { fetchPlayback, sendCommand } = useSpotify();
+  const { fetchPlayback, checkPlaylist, sendCommand } = useSpotify();
   const [shown, setShown] = useState<{
     owner: object | null;
     view: typeof loading;
@@ -17,11 +17,11 @@ export function usePlayback() {
   // These change with the active account, which gets a follower of its own.
   const follower = useMemo(() => {
     const created: ReturnType<typeof createFollower> = createFollower(
-      { fetchPlayback, sendCommand },
+      { fetchPlayback, checkPlaylist, sendCommand },
       (view) => setShown({ owner: created, view }),
     );
     return created;
-  }, [fetchPlayback, sendCommand]);
+  }, [fetchPlayback, checkPlaylist, sendCommand]);
   useWhileShown(follower);
 
   // What is left from another account must never be seen, not even at once.

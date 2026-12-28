@@ -49,6 +49,7 @@ export type SpotifyProblem =
   | "no-device"
   | "device-gone"
   | "not-controllable"
+  | "playlist-gone"
   | "refused"
   | "ios-only"
   | "failed";

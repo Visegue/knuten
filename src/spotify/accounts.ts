@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 
-import { reporting } from "@/diagnostics/report-error";
+import { reportError, reporting } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { createQueue } from "@/settings/in-order";
 import { tryCode, type Protection } from "./access-code";
@@ -10,8 +10,13 @@ import {
   type PlaybackDevice,
   type PreferredDevice,
 } from "./devices";
-import { requestCommand, requestPlayback, type Command } from "./playback";
-import { requestPlaylists } from "./playlists";
+import {
+  requestCommand,
+  requestPlayback,
+  type Command,
+  type PlaylistCommand,
+} from "./playback";
+import { isListed, requestPlaylists } from "./playlists";
 import {
   SpotifyError,
   logIn,
@@ -88,6 +93,9 @@ export async function loadConnection(): Promise<Connection> {
     saved ? parseConnection(saved) : notConnected,
   );
 }
+
+/** Nobody should have to wait longer than this for the music. */
+const CHECK_TIME = 3000;
 
 /** An access token this close to its end is replaced before it is used. */
 const RENEWAL_MARGIN = 60_000;
@@ -318,6 +326,26 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
         ),
       fetchDevices: (signal: AbortSignal) =>
         askSpotify((accessToken) => requestDevices(accessToken, signal)),
+      /**
+       * Spotify can stop the music and still accept a playlist that is gone, so
+       * this has to be found out before. Throws if it is gone.
+       */
+      checkPlaylist: async ({ uri, position }: PlaylistCommand) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), CHECK_TIME);
+        let isGone = false;
+        try {
+          isGone = !(await askSpotify((accessToken) =>
+            isListed(accessToken, uri, position, controller.signal),
+          ));
+        } catch (caught) {
+          // It is probably still there, so it gets the chance to start.
+          reportError(caught, { area: "player", step: "fetch-playlists" });
+        } finally {
+          clearTimeout(timer);
+        }
+        if (isGone) throw new SpotifyError("playlist-gone");
+      },
       sendCommand: async (command: Command) => {
         if (command.type === "playlist" && command.device) {
           await startOn(command.device, command);

@@ -17,7 +17,7 @@ import {
   type PlayerSize,
 } from "./accounts";
 import type { PlaybackDevice, PreferredDevice } from "./devices";
-import type { Command, Playback } from "./playback";
+import type { Command, Playback, PlaylistCommand } from "./playback";
 import type { PlaylistPage } from "./playlists";
 import type { SpotifyAccount } from "./spotify-login";
 
@@ -66,6 +66,8 @@ type SpotifyState = {
   /** These throw a SpotifyError in the same way. Pages count from zero. */
   fetchPlaylists: (page: number, signal: AbortSignal) => Promise<PlaylistPage>;
   fetchDevices: (signal: AbortSignal) => Promise<PlaybackDevice[]>;
+  /** Throws a SpotifyError if the account no longer has the playlist. */
+  checkPlaylist: (command: PlaylistCommand) => Promise<void>;
   /** Throws a SpotifyError if the command was refused or did not arrive. */
   sendCommand: (command: Command) => Promise<void>;
   /**
