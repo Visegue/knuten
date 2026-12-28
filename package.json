@@ -36,6 +36,7 @@
     "jest": "~30.5.2",
     "jest-expo": "~58.0.18",
     "oxlint": "^1.99.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3"
   },
@@ -50,6 +51,7 @@
     "typecheck": "tsc --noEmit",
     "test": "TZ=Europe/Stockholm jest",
     "build:web": "expo export --platform web",
+    "screenshots": "pnpm build:web && node scripts/screenshots.mjs",
     "check": "pnpm run \"/^(check:private-links|format:check|lint|typecheck|test|build:web)$/\"",
     "check:private-links": "! git grep --untracked -nIE 'calendar/ical/[^/ ]+/private-[0-9a-f]{16,}'"
   },

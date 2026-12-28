@@ -1,0 +1,72 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+
+/** Invented. Never paste a real app ID or answer from Spotify into the tests. */
+export const APP_ID = "0123456789abcdef0123456789abcdef";
+export const connected = {
+  appId: APP_ID,
+  account: {
+    id: "ada",
+    name: "Ada",
+    refreshToken: "gammal",
+    loggedInAt: "2026-01-06T07:00:00.000Z",
+  },
+};
+
+type Answer = { status?: number; body: unknown };
+const usualAnswers = (): Record<"token" | "me", Answer> => ({
+  token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
+  me: { body: { id: "ada", display_name: "Ada" } },
+});
+
+/** What Spotify answers, by the last part of the address. */
+export const answers = usualAnswers();
+/** What Spotify has been asked since `fakeSpotify()`. */
+export const requests: { url: string; body: URLSearchParams }[] = [];
+
+export const respond: typeof fetch = async (input, init) => {
+  const url = String(input);
+  requests.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
+  const name = url.split("/").at(-1) as keyof typeof answers;
+  const { status = 200, body } = answers[name];
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status,
+  });
+};
+
+/**
+ * Answers every request with invented data. Call it before each test. To
+ * change an answer, set `answers`; a new spy that calls `fetch` calls itself.
+ */
+export function fakeSpotify() {
+  requests.length = 0;
+  Object.assign(answers, usualAnswers());
+  jest.spyOn(globalThis, "fetch").mockImplementation(respond);
+}
+
+/** Holds back the answers to requests for this address until released. */
+export function holdBack(path: string) {
+  const waiting: (() => void)[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const response = await respond(input, init);
+    if (String(input).endsWith(path)) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    return response;
+  });
+  return async () => {
+    waiting.splice(0).forEach((release) => release());
+    await flush();
+  };
+}
+
+/** The router's test tools use fake timers, so this only waits for promises. */
+export const flush = () =>
+  act(async () => {
+    // oxlint-disable-next-line no-await-in-loop
+    for (let i = 0; i < 50; i += 1) await Promise.resolve();
+  });
+
+export const press = async (label: string) => {
+  await fireEvent.press(screen.getByText(label));
+  await flush();
+};

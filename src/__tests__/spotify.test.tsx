@@ -7,6 +7,17 @@ import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { SettingsProvider } from "@/settings/settings-provider";
 import { createChallenge, loginEndsAt } from "@/spotify/spotify-login";
 import { SpotifyProvider } from "@/spotify/spotify-provider";
+import {
+  answers,
+  APP_ID,
+  connected,
+  fakeSpotify,
+  flush,
+  holdBack,
+  press,
+  requests,
+  respond,
+} from "@/test-support/spotify";
 import SettingsScreen from "../app/settings/index";
 import SpotifyGuideScreen from "../app/settings/spotify/guide";
 import SpotifySettingsScreen from "../app/settings/spotify/index";
@@ -34,33 +45,7 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
 
 const { inspect } = jest.requireActual("node:util");
 
-const APP_ID = "0123456789abcdef0123456789abcdef";
-const connected = {
-  appId: APP_ID,
-  account: {
-    id: "ada",
-    name: "Ada",
-    refreshToken: "gammal",
-    loggedInAt: "2026-01-06T07:00:00.000Z",
-  },
-};
-
-type Answer = { status?: number; body: unknown };
-let answers: { token: Answer; me: Answer };
-let requests: { url: string; body: URLSearchParams }[];
-
 const saved = async () => JSON.parse((await readSpotify()) ?? "{}");
-// The router's test tools use fake timers, so this only waits for promises.
-const flush = () =>
-  act(async () => {
-    // oxlint-disable-next-line no-await-in-loop
-    for (let i = 0; i < 50; i += 1) await Promise.resolve();
-  });
-const press = async (label: string) => {
-  await fireEvent.press(screen.getByText(label));
-  await flush();
-};
-
 const redirect = (query: string) => async (url: string) => ({
   type: "success",
   url: `knuten://spotify?${query}&state=${new URL(url).searchParams.get("state")}`,
@@ -92,26 +77,10 @@ async function logIn(appId = APP_ID) {
   await press("Logga in hos Spotify");
 }
 
-const respond: typeof fetch = async (input, init) => {
-  const url = String(input);
-  requests.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
-  const { status = 200, body } = url.endsWith("/me")
-    ? answers.me
-    : answers.token;
-  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
-    status,
-  });
-};
-
 beforeEach(async () => {
   await writeSpotify(JSON.stringify({ appId: null, account: null }));
-  requests = [];
-  answers = {
-    token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
-    me: { body: { id: "ada", display_name: "Ada" } },
-  };
   mockOpen.mockReset().mockImplementation(redirect("code=engangskod"));
-  jest.spyOn(globalThis, "fetch").mockImplementation(respond);
+  fakeSpotify();
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -311,22 +280,6 @@ it("shows what to enter at Spotify in the guide", async () => {
     screen.getByLabelText("Kopiera Redirect URI: knuten://spotify"),
   ).toBeTruthy();
 });
-
-/** Holds back the answers to requests for this address until released. */
-function holdBack(path: string) {
-  const waiting: (() => void)[] = [];
-  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const response = await respond(input, init);
-    if (String(input).endsWith(path)) {
-      await new Promise<void>((resolve) => waiting.push(resolve));
-    }
-    return response;
-  });
-  return async () => {
-    waiting.splice(0).forEach((release) => release());
-    await flush();
-  };
-}
 
 it("does not bring back an account disconnected during a new login", async () => {
   answers.token = { status: 400, body: { error: "invalid_grant" } };
