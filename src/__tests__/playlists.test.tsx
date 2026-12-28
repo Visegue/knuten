@@ -355,6 +355,16 @@ describe("a playlist", () => {
       expect(screen.getByText(/^Fredagsmys finns inte kvar/)).toBeTruthy();
     });
 
+    it("is explained for as long when it is the one that plays", async () => {
+      const context = { uri: "spotify:playlist:fredag" };
+      answers.player = { body: { ...playing, context } };
+      await renderApp();
+      answers.playlists = left;
+      await choose("Fredagsmys");
+      await wait(5000);
+      expect(screen.getByText(/^Fredagsmys finns inte kvar/)).toBeTruthy();
+    });
+
     it("is looked for everywhere, since it can have moved", async () => {
       const items = Array.from({ length: 50 }, (_, index) =>
         playlist(`${index}`, `Lista ${index}`),
