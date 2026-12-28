@@ -360,6 +360,16 @@ const scenes = [
     shows: "Bo behöver logga in igen",
   },
   {
+    name: "player-no-seeking",
+    spotify: large,
+    answers: {
+      [player]: {
+        json: { ...playing, actions: { disallows: { seeking: true } } },
+      },
+    },
+    shows: "3:20",
+  },
+  {
     name: "player-tablet-asleep",
     spotify: large,
     answers: {

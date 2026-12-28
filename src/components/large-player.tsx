@@ -5,6 +5,7 @@ import type { PlaybackDevice } from "@/spotify/devices";
 import type { PlayerView } from "@/spotify/follow-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
+import { AdjusterScrollView } from "./adjuster";
 import { DeviceList } from "./device-list";
 import { LARGEST_TEXT, PlayerButton, type Press } from "./player-parts";
 import { PlaylistList } from "./playlist-list";
@@ -140,19 +141,23 @@ export function LargePlayer({
     return (
       <>
         {sizeButtons}
-        <ScrollView contentContainerStyle={styles.stacked}>
+        <AdjusterScrollView contentContainerStyle={styles.stacked}>
           {music}
           {tabButtons}
           {list}
-        </ScrollView>
+        </AdjusterScrollView>
       </>
     );
   }
   return (
     <View style={styles.columns}>
-      <ScrollView style={styles.music} contentContainerStyle={styles.stacked}>
+      <AdjusterScrollView
+        style={styles.music}
+        // The accounts at the end should be seen without scrolling.
+        contentContainerStyle={[styles.stacked, styles.dense]}
+      >
         {music}
-      </ScrollView>
+      </AdjusterScrollView>
       <View style={styles.devices}>
         <View style={styles.top}>
           {tabButtons}
@@ -174,6 +179,7 @@ const styles = StyleSheet.create({
   columns: { columnGap: spacing.xl, flex: 1, flexDirection: "row" },
   music: { flex: 1 },
   devices: { flex: 1 },
+  dense: { gap: spacing.sm },
   stacked: { gap: spacing.md, paddingVertical: spacing.sm },
   top: {
     alignItems: "center",

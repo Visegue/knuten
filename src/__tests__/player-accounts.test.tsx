@@ -269,3 +269,15 @@ describe("a login that ends soon", () => {
     },
   );
 });
+
+it("can seek with an account that has Premium after one that has not", async () => {
+  const slider = () =>
+    screen.queryByTestId("Tid i låten", { includeHiddenElements: true });
+  await renderApp();
+  expect(slider()).toBeTruthy();
+  answers.pause = refuse(403, "PREMIUM_REQUIRED");
+  await push("Pausa");
+  expect(slider()).toBeNull();
+  await show("Bo");
+  expect(slider()).toBeTruthy();
+});

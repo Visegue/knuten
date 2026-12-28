@@ -35,6 +35,7 @@ import {
   isHandheld,
 } from "./player-texts";
 import { TextButton } from "./text-button";
+import { TimeLine, TrackTime } from "./track-time";
 import { useIdleTimer } from "./use-idle-timer";
 
 /** Large gives the calendar its place back when nobody uses it. */
@@ -172,6 +173,13 @@ function OpenPlayer({
     dismiss();
     setTab(next);
   };
+  // Spotify only tells when something has been refused. Asked again when the
+  // player is opened, since the account can have been upgraded.
+  const [withoutPremium, setWithoutPremium] = useState<string | null>(null);
+  const canControl = withoutPremium !== account.id;
+  if (canControl && refusal?.problem === "no-premium") {
+    setWithoutPremium(account.id);
+  }
   const playback = state.status === "playback" ? state.playback : null;
   const current = playback?.device ?? null;
   const problem =
@@ -215,6 +223,16 @@ function OpenPlayer({
     />
   );
   const controls = playback && <Controls playback={playback} press={press} />;
+  const time = playback && (
+    // A drag must not go on into the next track.
+    <TrackTime
+      // Local files share a link.
+      key={`${playback.link} ${playback.title}`}
+      playback={playback}
+      canControl={canControl}
+      press={press}
+    />
+  );
   const sizeButtons = (
     <View style={[styles.sizeButtons, isLarge && styles.sizeButtonsLarge]}>
       <PlayerButton
@@ -249,7 +267,12 @@ function OpenPlayer({
         openTab={openTab}
         contents={contents}
         notice={notice}
-        controls={controls}
+        controls={
+          <>
+            {time}
+            {controls}
+          </>
+        }
         accounts={<AccountSwitcher active={account} />}
         sizeButtons={sizeButtons}
       />
@@ -257,6 +280,7 @@ function OpenPlayer({
   }
   return (
     <>
+      {playback && <TimeLine playback={playback} />}
       {notice}
       <View style={styles.row}>
         {contents}
