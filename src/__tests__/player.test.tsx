@@ -202,27 +202,42 @@ it("keeps a new refresh token that could not be saved", async () => {
   expect(saved.account.refreshToken).toBe("nyast");
 });
 
-it("keeps a new refresh token when the size is being saved meanwhile", async () => {
-  const storage = jest.requireMock("@/settings/device-storage");
-  const write = storage.writeSpotify;
-  let finishWriting = () => {};
-  jest.spyOn(storage, "writeSpotify").mockImplementationOnce(async (value) => {
-    await new Promise<void>((resolve) => {
-      finishWriting = resolve;
+it.each([
+  ["the first", 0],
+  ["one after a failed save", 1],
+])(
+  "keeps a new refresh token when the size is saved meanwhile: %s",
+  async (_, failedSaves) => {
+    const storage = jest.requireMock("@/settings/device-storage");
+    const write = storage.writeSpotify;
+    const spy = jest.spyOn(storage, "writeSpotify");
+    if (failedSaves) {
+      spy.mockRejectedValueOnce(new Error("keychain"));
+      await renderApp();
+      answers.token = {
+        body: { access_token: "hemlig-at", refresh_token: "nyare" },
+      };
+      jest.setSystemTime(Date.now() + 60 * 60_000);
+    }
+    let finishWriting = () => {};
+    spy.mockImplementationOnce(async (value) => {
+      await new Promise<void>((resolve) => {
+        finishWriting = resolve;
+      });
+      await write(value);
     });
-    await write(value);
-  });
-  const release = holdBack("/token");
-  await renderApp();
-  await press("Dölj");
-  await release();
-  await act(async () => finishWriting());
-  await flush();
-  expect(JSON.parse((await readSpotify())!)).toMatchObject({
-    playerSize: "hidden",
-    account: { refreshToken: "ny" },
-  });
-});
+    const release = holdBack("/token");
+    await (failedSaves ? wait(PLAYING_INTERVAL) : renderApp());
+    await press("Dölj");
+    await release();
+    await act(async () => finishWriting());
+    await flush();
+    expect(JSON.parse((await readSpotify())!)).toMatchObject({
+      playerSize: "hidden",
+      account: { refreshToken: failedSaves ? "nyare" : "ny" },
+    });
+  },
+);
 
 it("follows the music with one access token", async () => {
   await renderApp();

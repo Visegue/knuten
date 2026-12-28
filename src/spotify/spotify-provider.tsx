@@ -72,16 +72,15 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
    * A new refresh token that could not be saved. The saved one no longer works,
    * so the new one is used in its place and saved with the next change.
    */
-  let unsaved: { replaces: string; refreshToken: string } | null = null;
+  let unsaved: Pick<SpotifyAccount, "loggedInAt" | "refreshToken"> | null =
+    null;
 
   const read = async (): Promise<Connection> => {
     const connection = await load();
     const { account } = connection;
-    if (!account || account.refreshToken !== unsaved?.replaces) {
-      return connection;
-    }
-    const { refreshToken } = unsaved;
-    return { ...connection, account: { ...account, refreshToken } };
+    return account && account.loggedInAt === unsaved?.loggedInAt
+      ? { ...connection, account: { ...account, ...unsaved } }
+      : connection;
   };
 
   const inOrder = createQueue();
@@ -89,8 +88,11 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     inOrder(async () => {
       const next = change(await read());
       await writeSpotify(JSON.stringify(next));
-      // A change that was already under way may have written the old token.
-      if (next.account?.refreshToken !== unsaved?.replaces) unsaved = null;
+      // A change that was already under way may have written an older token.
+      const isOlder =
+        next.account?.loggedInAt === unsaved?.loggedInAt &&
+        next.account?.refreshToken !== unsaved?.refreshToken;
+      if (!isOlder) unsaved = null;
       // A chosen size that could not be saved still counts until the app closes.
       show(({ playerSize = next.playerSize }) => ({ ...next, playerSize }));
     });
@@ -144,11 +146,7 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
       const renewed = await current.result;
       const { accessToken, refreshToken } = renewed;
       if (refreshToken !== account.refreshToken) {
-        const { replaces } =
-          unsaved?.refreshToken === account.refreshToken
-            ? unsaved
-            : { replaces: account.refreshToken };
-        unsaved = { replaces, refreshToken };
+        unsaved = { loggedInAt: account.loggedInAt, refreshToken };
         // Reading replaces the token, unless the account is no longer there.
         // The login works for now even if this fails.
         await save((latest) => latest).catch(() => undefined);
