@@ -5,6 +5,12 @@ export type FamilyMember = {
   color: string;
 };
 
+/** Hermes lacks Intl.ListFormat. */
+export function joinNames(names: readonly string[]): string {
+  if (names.length < 2) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} och ${names.at(-1)}`;
+}
+
 export function describeMembers(
   memberIds: readonly string[],
   family: readonly FamilyMember[],
@@ -13,6 +19,5 @@ export function describeMembers(
     .filter((member) => memberIds.includes(member.id))
     .map((member) => member.name);
   if (family.length > 1 && names.length === family.length) return "Alla";
-  if (names.length < 2) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} och ${names.at(-1)}`;
+  return joinNames(names);
 }

@@ -10,6 +10,7 @@ import { SpotifyProvider } from "@/spotify/spotify-provider";
 import {
   answers,
   APP_ID,
+  bo,
   connected,
   fakeSpotify,
   flush,
@@ -78,7 +79,9 @@ async function logIn(appId = APP_ID) {
 }
 
 beforeEach(async () => {
-  await writeSpotify(JSON.stringify({ appId: null, account: null }));
+  await writeSpotify(
+    JSON.stringify({ appId: null, accounts: [], activeId: null }),
+  );
   mockOpen.mockReset().mockImplementation(redirect("code=engangskod"));
   fakeSpotify();
 });
@@ -107,7 +110,8 @@ it("connects the first account and disconnects it again", async () => {
   expect(screen.getByText(/Kontot är kopplat/)).toBeTruthy();
   expect(await saved()).toMatchObject({
     appId: APP_ID,
-    account: { id: "ada", name: "Ada", refreshToken: "ny" },
+    accounts: [{ id: "ada", name: "Ada", refreshToken: "ny" }],
+    activeId: "ada",
   });
   const [url, address, options] = mockOpen.mock.calls[0];
   const query = new URL(url).searchParams;
@@ -118,42 +122,170 @@ it("connects the first account and disconnects it again", async () => {
   );
   expect(url + requests[0]!.body.toString()).not.toContain("client_secret");
 
-  await press("Koppla bort kontot");
+  await press("Koppla bort Ada");
   await press("Ja, ta bort");
-  expect(await saved()).toEqual({ appId: APP_ID, account: null });
+  expect(await saved()).toEqual({
+    appId: APP_ID,
+    accounts: [],
+    activeId: null,
+  });
 
   // The app ID is only entered once.
   expect(screen.queryByLabelText("Klistra in app-id")).toBeNull();
   await press("Ta bort app-id");
   await press("Ja, ta bort");
-  expect(await saved()).toEqual({ appId: null, account: null });
+  expect(await saved()).toEqual({ appId: null, accounts: [], activeId: null });
+});
+
+it("uses an account that was saved before there could be several", async () => {
+  const [account] = connected.accounts;
+  const playerSize = "hidden";
+  await writeSpotify(JSON.stringify({ appId: APP_ID, account, playerSize }));
+  await renderApp();
+  expect(screen.getByText("Ada")).toBeTruthy();
+  expect(await saved()).toEqual({
+    appId: APP_ID,
+    accounts: [{ ...account, refreshToken: "ny" }],
+    activeId: "ada",
+    playerSize,
+  });
 });
 
 it.each([
-  ["keeps", "ada"],
-  ["forgets", "bo"],
-])("%s the preferred device when %s logs in", async (_, id) => {
-  const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
-  answers.token = { status: 400, body: { error: "invalid_grant" } };
-  await writeSpotify(JSON.stringify({ ...connected, preferredDevice }));
+  [100, false],
+  [170, true],
+])("offers a new login in time, after %i days: %s", async (days, isOffered) => {
+  const time = Date.now() - days * 24 * 60 * 60_000;
+  const loggedInAt = new Date(time).toISOString();
+  const accounts = [{ ...connected.accounts[0]!, loggedInAt }];
+  await writeSpotify(JSON.stringify({ ...connected, accounts }));
   await renderApp();
-  answers.token = { body: { access_token: "at", refresh_token: "ny" } };
-  answers.me = { body: { id, display_name: "Någon" } };
-  await press("Jag godkänner villkoren och integritetspolicyn");
-  await press("Logga in hos Spotify");
-  expect(await saved()).toMatchObject({ account: { id } });
-  expect((await saved()).preferredDevice).toEqual(
-    id === "ada" ? preferredDevice : undefined,
-  );
+  expect(screen.queryByText("Logga in igen") !== null).toBe(isOffered);
+});
+
+describe("another account", () => {
+  const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
+  const both = {
+    ...connected,
+    accounts: [connected.accounts[0]!, bo],
+    preferredDevice,
+  };
+  const logInAs = async (id: string, name: string) => {
+    answers.me = { body: { id, display_name: name } };
+    await press("Koppla ett konto till");
+    await press("Jag godkänner villkoren och integritetspolicyn");
+    await press("Logga in hos Spotify");
+  };
+
+  it("is added without logging the first one out", async () => {
+    await writeSpotify(JSON.stringify({ ...connected, preferredDevice }));
+    await renderApp();
+    answers.token = { body: { access_token: "at", refresh_token: "bos" } };
+    await logInAs("bo", "Bo");
+    expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
+    expect(await saved()).toMatchObject({
+      accounts: [
+        { id: "ada", refreshToken: "ny" },
+        { id: "bo", refreshToken: "bos" },
+      ],
+      activeId: "ada",
+      preferredDevice,
+    });
+  });
+
+  it("needs its own approval of the terms", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    await press("Koppla ett konto till");
+    await press("Logga in hos Spotify");
+    expect(screen.getByText(/Läs och godkänn villkoren/)).toBeTruthy();
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+
+  it("is not added twice", async () => {
+    await writeSpotify(JSON.stringify(both));
+    await renderApp();
+    answers.token = { body: { access_token: "at", refresh_token: "nyast" } };
+    await logInAs("bo", "Bo");
+    expect(screen.getByText(/^Bo var redan kopplat/)).toBeTruthy();
+    const { accounts } = await saved();
+    expect(accounts).toHaveLength(2);
+    expect(accounts[1]).toMatchObject({ id: "bo", refreshToken: "nyast" });
+  });
+
+  it("is refused when there are six", async () => {
+    const accounts = ["a", "b", "c", "d", "e", "f"].map((id) => ({
+      ...bo,
+      id,
+      name: `Konto ${id}`,
+    }));
+    await writeSpotify(
+      JSON.stringify({ ...connected, accounts, activeId: "a" }),
+    );
+    await renderApp();
+    expect(screen.getByText(/^Sex konton är kopplade/)).toBeTruthy();
+    expect(screen.queryByText("Koppla ett konto till")).toBeNull();
+  });
+
+  it("explains that Spotify has to know about it", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    expect(
+      screen.getByText(/Högst sex konton ryms.*User Management/),
+    ).toBeTruthy();
+  });
+
+  it("stays when one is disconnected, and becomes the active one", async () => {
+    await writeSpotify(JSON.stringify(both));
+    await renderApp();
+    await press("Koppla bort Ada");
+    await press("Ja, ta bort");
+    expect(await saved()).toMatchObject({
+      appId: APP_ID,
+      accounts: [{ id: "bo" }],
+      activeId: "bo",
+      preferredDevice,
+    });
+    expect(JSON.stringify(await saved())).not.toMatch(/Ada|gammal/);
+  });
+
+  it("does not change the active one when it is disconnected", async () => {
+    await writeSpotify(JSON.stringify(both));
+    await renderApp();
+    await press("Koppla bort Bo");
+    await press("Ja, ta bort");
+    expect(await saved()).toMatchObject({
+      accounts: [{ id: "ada" }],
+      activeId: "ada",
+    });
+  });
+
+  it("works although the first login has ended", async () => {
+    await writeSpotify(JSON.stringify(both));
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) =>
+        String(init?.body).includes("gammal")
+          ? new Response('{"error":"invalid_grant"}', { status: 400 })
+          : respond(input, init),
+      );
+    await renderApp();
+    expect(screen.getAllByText(/har gått ut/)).toHaveLength(1);
+    expect(screen.getAllByText(/Kontot är kopplat/)).toHaveLength(1);
+  });
 });
 
 it("forgets the preferred playback device with the account", async () => {
   const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
   await writeSpotify(JSON.stringify({ ...connected, preferredDevice }));
   await renderApp("/settings/spotify");
-  await press("Koppla bort kontot");
+  await press("Koppla bort Ada");
   await press("Ja, ta bort");
-  expect(await saved()).toEqual({ appId: APP_ID, account: null });
+  expect(await saved()).toEqual({
+    appId: APP_ID,
+    accounts: [],
+    activeId: null,
+  });
 });
 
 it("requires the terms to be accepted before the login opens", async () => {
@@ -234,7 +366,11 @@ describe("explains what went wrong", () => {
     await renderApp();
     await logIn();
     expect(screen.getByText(text)).toBeTruthy();
-    expect(await saved()).toEqual({ appId: null, account: null });
+    expect(await saved()).toEqual({
+      appId: null,
+      accounts: [],
+      activeId: null,
+    });
     // Unlike JSON, inspect() includes what an Error says.
     expect(
       inspect(
@@ -256,8 +392,8 @@ it("saves a replaced refresh token", async () => {
   await writeSpotify(JSON.stringify(connected));
   await renderApp();
   expect(requests[0]!.body.get("refresh_token")).toBe("gammal");
-  expect((await saved()).account).toEqual({
-    ...connected.account,
+  expect((await saved()).accounts[0]).toEqual({
+    ...connected.accounts[0],
     refreshToken: "ny",
   });
   expect(screen.getByText(/senast 5 juli/)).toBeTruthy();
@@ -279,11 +415,11 @@ it("does not bring back an account disconnected during a check", async () => {
     }),
   );
   await renderApp();
-  await press("Koppla bort kontot");
+  await press("Koppla bort Ada");
   await press("Ja, ta bort");
   answer(new Response(JSON.stringify(answers.token.body)));
   await flush();
-  expect((await saved()).account).toBeNull();
+  expect((await saved()).accounts[0]).toBeUndefined();
 });
 
 it("asks for a new login when the old one has ended", async () => {
@@ -293,10 +429,11 @@ it("asks for a new login when the old one has ended", async () => {
   expect(screen.getByText(/har gått ut/)).toBeTruthy();
 
   answers.token = { body: { access_token: "at", refresh_token: "ny" } };
+  await press("Logga in igen");
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
   expect(screen.queryByText(/har gått ut/)).toBeNull();
-  expect((await saved()).account.refreshToken).toBe("ny");
+  expect((await saved()).accounts[0].refreshToken).toBe("ny");
 });
 
 it("shows what to enter at Spotify in the guide", async () => {
@@ -314,12 +451,17 @@ it("does not bring back an account disconnected during a new login", async () =>
   await renderApp();
   answers.token = { body: { access_token: "at", refresh_token: "ny" } };
   const release = holdBack("/me");
+  await press("Logga in igen");
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
-  await press("Koppla bort kontot");
+  await press("Koppla bort Ada");
   await press("Ja, ta bort");
   await release();
-  expect(await saved()).toEqual({ appId: APP_ID, account: null });
+  expect(await saved()).toEqual({
+    appId: APP_ID,
+    accounts: [],
+    activeId: null,
+  });
 });
 
 it("does not bring back an app ID removed during a login", async () => {
@@ -335,7 +477,7 @@ it("does not bring back an app ID removed during a login", async () => {
   await press("Ta bort app-id");
   await press("Ja, ta bort");
   await release();
-  expect(await saved()).toEqual({ appId: null, account: null });
+  expect(await saved()).toEqual({ appId: null, accounts: [], activeId: null });
 });
 
 it("keeps the account during a network failure and can try again", async () => {
@@ -349,7 +491,7 @@ it("keeps the account during a network failure and can try again", async () => {
   jest.spyOn(globalThis, "fetch").mockImplementation(respond);
   await press("Försök igen");
   expect(screen.queryByText(/gick inte att nå/)).toBeNull();
-  expect((await saved()).account.refreshToken).toBe("ny");
+  expect((await saved()).accounts[0].refreshToken).toBe("ny");
 });
 
 it("lets a saved app ID that Spotify refuses be replaced", async () => {
@@ -357,6 +499,7 @@ it("lets a saved app ID that Spotify refuses be replaced", async () => {
   await writeSpotify(JSON.stringify(connected));
   await renderApp();
   expect(screen.getByText(/känner inte igen app-id/)).toBeTruthy();
+  await press("Logga in igen");
   await press("Ta bort app-id");
   expect(screen.getByText(/Då kopplas Ada också bort/)).toBeTruthy();
   await press("Ja, ta bort");
@@ -371,7 +514,7 @@ it("renews a login only once when it is checked twice at the same time", async (
   await press("Ada");
   await release();
   expect(requests).toHaveLength(1);
-  expect((await saved()).account.refreshToken).toBe("ny");
+  expect((await saved()).accounts[0].refreshToken).toBe("ny");
 });
 
 it("does not show the old account's error on a new one", async () => {
@@ -385,7 +528,7 @@ it("does not show the old account's error on a new one", async () => {
     return new Response('{"error":"invalid_grant"}', { status: 400 });
   });
   await renderApp();
-  await press("Koppla bort kontot");
+  await press("Koppla bort Ada");
   await press("Ja, ta bort");
   answers.me = { body: { id: "bo", display_name: "Bo" } };
   await press("Jag godkänner villkoren och integritetspolicyn");

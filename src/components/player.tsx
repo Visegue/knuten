@@ -14,6 +14,7 @@ import {
 import { usePlayback } from "@/spotify/use-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
+import { AccountSwitcher } from "./account-switcher";
 import { LargePlayer, type Tab } from "./large-player";
 import { openLink } from "./open-link";
 import {
@@ -208,6 +209,7 @@ function OpenPlayer({
         contents={contents}
         notice={notice}
         controls={controls}
+        accounts={<AccountSwitcher active={account} />}
         sizeButtons={sizeButtons}
       />
     );
@@ -285,8 +287,8 @@ export function Player({ account }: { account: ConnectedAccount }) {
       style={[styles.player, isLarge ? styles.large : styles.mini, edges]}
     >
       <OpenPlayer
-        // Trying again starts over.
-        key={attempt}
+        // Trying again starts over. Nothing may be left from another account.
+        key={`${account.id} ${attempt}`}
         size={playerSize}
         change={change}
         account={account}

@@ -95,6 +95,7 @@ export function LargePlayer({
   contents,
   notice,
   controls,
+  accounts,
   sizeButtons,
 }: {
   view: PlayerView;
@@ -105,6 +106,7 @@ export function LargePlayer({
   contents: ReactNode;
   notice: ReactNode;
   controls: ReactNode;
+  accounts: ReactNode;
   sizeButtons: ReactNode;
 }) {
   const { isTablet } = useLayout();
@@ -116,6 +118,7 @@ export function LargePlayer({
       {notice}
       {controls}
       {device?.isControllable && <Volume device={device} press={press} />}
+      {accounts}
     </>
   );
   const tabButtons = <Tabs tab={tab} open={openTab} />;

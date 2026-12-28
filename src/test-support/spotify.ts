@@ -2,15 +2,19 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 
 /** Invented. Never paste a real app ID or answer from Spotify into the tests. */
 export const APP_ID = "0123456789abcdef0123456789abcdef";
+const ada = {
+  id: "ada",
+  name: "Ada",
+  refreshToken: "gammal",
+  loggedInAt: "2026-01-06T07:00:00.000Z",
+};
 export const connected = {
   appId: APP_ID,
-  account: {
-    id: "ada",
-    name: "Ada",
-    refreshToken: "gammal",
-    loggedInAt: "2026-01-06T07:00:00.000Z",
-  },
+  accounts: [ada],
+  activeId: ada.id,
 };
+/** A second account. */
+export const bo = { ...ada, id: "bo", name: "Bo", refreshToken: "bos" };
 
 export const kitchen = {
   id: "koket",

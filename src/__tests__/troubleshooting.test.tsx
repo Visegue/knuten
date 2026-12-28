@@ -65,7 +65,9 @@ const settings: Settings = {
 };
 const account = {
   ...connected,
-  account: { ...connected.account, name: "Tuva", refreshToken: "hemlig-rt" },
+  accounts: [
+    { ...connected.accounts[0]!, name: "Tuva", refreshToken: "hemlig-rt" },
+  ],
 };
 /** Everything invented here that must never reach the log. */
 const secrets = new RegExp(
@@ -357,7 +359,7 @@ it("saves nothing when the network is gone or the login has ended", async () => 
 describe("a page that crashes", () => {
   const broken = {
     ...account,
-    account: { ...account.account, loggedInAt: "Tuva" },
+    accounts: [{ ...account.accounts[0]!, loggedInAt: "Tuva" }],
   };
 
   it("offers another try and the log, and the others still work", async () => {
