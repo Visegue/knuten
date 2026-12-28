@@ -473,18 +473,21 @@ it("drops an answer about an account that has been disconnected", async () => {
 describe("reads Spotify's answer", () => {
   it("about a podcast", () => {
     expect(
-      parsePlayback({
-        ...playing,
-        currently_playing_type: "episode",
-        item: {
-          type: "episode",
-          name: "Avsnitt 1: Snö",
-          duration_ms: 200_000,
-          images: [{ url: "https://i.scdn.co/image/snow", width: 64 }],
-          show: { name: "Väderpodden" },
-          external_urls: { spotify: "https://open.spotify.com/episode/1" },
+      parsePlayback(
+        {
+          ...playing,
+          currently_playing_type: "episode",
+          item: {
+            type: "episode",
+            name: "Avsnitt 1: Snö",
+            duration_ms: 200_000,
+            images: [{ url: "https://i.scdn.co/image/snow", width: 64 }],
+            show: { name: "Väderpodden" },
+            external_urls: { spotify: "https://open.spotify.com/episode/1" },
+          },
         },
-      }),
+        5,
+      ),
     ).toEqual({
       kind: "described",
       title: "Avsnitt 1: Snö",
@@ -505,8 +508,10 @@ describe("reads Spotify's answer", () => {
       canSkipNext: true,
       canSkipPrevious: true,
       context: null,
+      canSeek: true,
       position: 60_000,
-      remaining: 140_000,
+      readAt: 5,
+      duration: 200_000,
     });
   });
 
@@ -526,7 +531,7 @@ describe("reads Spotify's answer", () => {
       subtitle: null,
       artwork: null,
       link: "https://open.spotify.com/",
-      remaining: null,
+      duration: null,
     });
   });
 

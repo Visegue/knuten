@@ -36,11 +36,13 @@ export type Press = (command: Command) => void;
 
 export function PlayerButton({
   label,
+  hint,
   icon,
   isEnabled = true,
   onPress,
 }: {
   label: string;
+  hint?: string;
   icon: IconName;
   isEnabled?: boolean;
   onPress: () => void;
@@ -49,6 +51,7 @@ export function PlayerButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ disabled: !isEnabled }}
       disabled={!isEnabled}
       onPress={onPress}
@@ -66,13 +69,15 @@ export function Controls({
   playback: Playback;
   press: Press;
 }) {
-  const { isPlaying, canToggle, canSkipNext, canSkipPrevious } = playback;
+  const { isPlaying, canToggle, canSkipNext } = playback;
+  const canGoBack = playback.canSkipPrevious || playback.canSeek;
   return (
     <View style={styles.controls}>
       <PlayerButton
-        label="Föregående låt"
+        label="Bakåt"
+        hint="Börjar om låten, eller går till den föregående när låten nyss har börjat"
         icon="play-skip-back"
-        isEnabled={canSkipPrevious}
+        isEnabled={canGoBack}
         onPress={() => press({ type: "previous" })}
       />
       <PlayerButton

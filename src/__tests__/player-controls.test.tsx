@@ -66,7 +66,7 @@ it("shows the next track soon after a press", async () => {
   await wait(300);
   expect(screen.getByText("Sol i maj")).toBeTruthy();
   answers.player = { body: playing };
-  await push("Föregående låt");
+  await push("Bakåt");
   await wait(300);
   expect(screen.getByText("Regn på taket")).toBeTruthy();
   expect(commands()).toEqual(["POST next", "POST previous"]);
@@ -109,10 +109,96 @@ it("asks again as soon as Spotify allows after a command", async () => {
   expect(button("Pausa")).toBeTruthy();
 });
 
+describe("the back button", () => {
+  const at = (progress_ms: number, changes: object = {}) => ({
+    body: { ...playing, progress_ms, ...changes },
+  });
+  const sought = () =>
+    requests
+      .filter(({ url }) => url.includes("/seek"))
+      .map(({ url }) => new URL(url).searchParams.get("position_ms"));
+
+  it.each([
+    ["3 seconds into a track", at(2000), 1000, "POST previous"],
+    ["later than that", at(2000), 1001, "PUT seek"],
+    ["paused later", at(3001, { is_playing: false }), 0, "PUT seek"],
+    ["paused early", at(2000, { is_playing: false }), 9000, "POST previous"],
+    [
+      "early in the first track",
+      at(0, { actions: { disallows: { skipping_prev: true } } }),
+      0,
+      "PUT seek",
+    ],
+    [
+      "late when nothing can be sought",
+      at(60_000, { actions: { disallows: { seeking: true } } }),
+      0,
+      "POST previous",
+    ],
+  ])("%s", async (_, answer, later, command) => {
+    answers.player = answer;
+    await renderApp();
+    await wait(later);
+    await push("Bakåt");
+    expect(commands()).toEqual([command]);
+    expect(sought()).toEqual(command === "PUT seek" ? ["0"] : []);
+  });
+
+  it("goes to the track before when it is pressed twice", async () => {
+    await renderApp();
+    await push("Bakåt");
+    await push("Bakåt");
+    expect(commands()).toEqual(["PUT seek", "POST previous"]);
+  });
+
+  it("leads back to the first track right after a skip from it", async () => {
+    answers.player = at(60_000, {
+      actions: { disallows: { skipping_prev: true } },
+    });
+    await renderApp();
+    await push("Nästa låt");
+    await push("Bakåt");
+    expect(commands()).toEqual(["POST next", "POST previous"]);
+  });
+
+  it("counts what was played before a pause", async () => {
+    answers.player = at(1000);
+    await renderApp();
+    await wait(5000);
+    await push("Pausa");
+    await push("Bakåt");
+    expect(commands()).toEqual(["PUT pause", "PUT seek"]);
+  });
+
+  it("does not count the time in a pause", async () => {
+    answers.player = at(1000);
+    await renderApp();
+    await push("Pausa");
+    answers.player = at(1000, { is_playing: false });
+    await wait(300);
+    await wait(5000);
+    await push("Bakåt");
+    expect(commands()).toEqual(["PUT pause", "POST previous"]);
+  });
+
+  it("asks again until the track has started over", async () => {
+    await renderApp();
+    await push("Bakåt");
+    // This answer is from before.
+    await wait(300);
+    const before = reads();
+    answers.player = at(500);
+    await wait(700);
+    expect(reads()).toBe(before + 1);
+    await wait(2500);
+    expect(reads()).toBe(before + 1);
+  });
+});
+
 it("sees that a track has started over", async () => {
   await renderApp();
   answers.player = { body: { ...playing, progress_ms: 0 } };
-  await push("Föregående låt");
+  await push("Bakåt");
   await wait(300);
   const before = reads();
   await wait(2500);
@@ -170,7 +256,7 @@ describe("quick presses", () => {
     const release = holdBack("/next");
     await push("Nästa låt");
     await push("Nästa låt");
-    await push("Föregående låt");
+    await push("Bakåt");
     expect(commands()).toEqual(["POST next"]);
     await release();
     await release();
@@ -402,11 +488,13 @@ it("lets nothing from before a visit to the background stop a new press", async 
 });
 
 it("turns off what Spotify does not allow right now", async () => {
-  const actions = { disallows: { pausing: true, skipping_prev: true } };
+  const actions = {
+    disallows: { pausing: true, skipping_prev: true, seeking: true },
+  };
   answers.player = { body: { ...playing, actions } };
   await renderApp();
   expect(button("Pausa")).toBeDisabled();
-  expect(button("Föregående låt")).toBeDisabled();
+  expect(button("Bakåt")).toBeDisabled();
   expect(button("Nästa låt")).toBeEnabled();
   await push("Pausa");
   expect(commands()).toEqual([]);
@@ -417,7 +505,7 @@ it("explains a playback device that nobody can control", async () => {
   answers.player = { body: { ...playing, device } };
   await renderApp();
   expect(screen.getByText(/Köket går inte att styra/)).toBeTruthy();
-  for (const label of ["Pausa", "Nästa låt", "Föregående låt"]) {
+  for (const label of ["Pausa", "Nästa låt", "Bakåt"]) {
     expect(button(label)).toBeDisabled();
   }
 });

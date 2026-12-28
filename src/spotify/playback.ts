@@ -29,16 +29,20 @@ export type Playback = {
   canToggle: boolean;
   canSkipNext: boolean;
   canSkipPrevious: boolean;
+  canSeek: boolean;
   /** The playlist or album it comes from, as Spotify names it. */
   context: string | null;
-  /** How much has been played, in milliseconds. */
+  /** How much had been played at `readAt`, in milliseconds. */
   position: number | null;
-  /** How much is left, in milliseconds. */
-  remaining: number | null;
+  readAt: number;
+  /** In milliseconds. */
+  duration: number | null;
 };
 
 export type Command =
   | { type: "play" | "pause" | "next" | "previous" }
+  /** Goes to a place in what plays, in milliseconds. */
+  | { type: "seek"; position: number }
   /** Moves the music without starting or pausing it. */
   | { type: "move"; device: PlaybackDevice }
   /** Starts the music on a device when it does not play anywhere. */
@@ -56,7 +60,10 @@ function linkOf(content: Record<string, unknown>): string {
 }
 
 /** Reads Spotify's answer, or returns null when nothing is playing. */
-export function parsePlayback(body: unknown): Playback | null {
+export function parsePlayback(
+  body: unknown,
+  readAt = Date.now(),
+): Playback | null {
   const answer = asFields(body);
   const isPlaying = answer.is_playing === true;
   const item = asFields(answer.item);
@@ -72,7 +79,6 @@ export function parsePlayback(body: unknown): Playback | null {
   const context = asFields(answer.context);
   const { duration_ms: duration } = item;
   const { progress_ms: progress } = answer;
-  const position = typeof progress === "number" ? progress : null;
   const device = answer.device ? parseDevice(answer.device) : null;
   const disallows = asFields(asFields(answer.actions).disallows);
   const isControllable = device?.isControllable !== false;
@@ -90,13 +96,32 @@ export function parsePlayback(body: unknown): Playback | null {
       isControllable && disallows[isPlaying ? "pausing" : "resuming"] !== true,
     canSkipNext: isControllable && disallows.skipping_next !== true,
     canSkipPrevious: isControllable && disallows.skipping_prev !== true,
+    canSeek: isControllable && disallows.seeking !== true,
     context: asText(context.uri),
-    position,
-    remaining:
-      typeof duration === "number" && position !== null
-        ? Math.max(0, duration - position)
-        : null,
+    position: typeof progress === "number" ? progress : null,
+    readAt,
+    duration: typeof duration === "number" ? duration : null,
   };
+}
+
+/** Counts on from the last answer, since Spotify is only asked now and then. */
+export function positionAt(playback: Playback, now: number): number | null {
+  const { position, readAt, isPlaying, duration } = playback;
+  if (position === null || !isPlaying) return position;
+  const counted = position + Math.max(0, now - readAt);
+  return duration === null ? counted : Math.min(counted, duration);
+}
+
+/** Going back this early leads to the track before, and later to the start. */
+const START_OF_TRACK = 3000;
+
+/** What going back means right now, as in other music players. */
+export function goBack(playback: Playback, now: number): Command {
+  const { canSeek, canSkipPrevious } = playback;
+  const isAtStart = (positionAt(playback, now) ?? 0) <= START_OF_TRACK;
+  return canSeek && (!isAtStart || !canSkipPrevious)
+    ? { type: "seek", position: 0 }
+    : { type: "previous" };
 }
 
 export async function requestPlayback(
@@ -167,6 +192,8 @@ export async function requestCommand(
     case "next":
     case "previous":
       return send("POST", `me/player/${command.type}`);
+    case "seek":
+      return send("PUT", `me/player/seek?position_ms=${command.position}`);
     case "move":
       // Without "play", what is paused stays paused.
       return send("PUT", "me/player", { device_ids: [command.device.id] });
