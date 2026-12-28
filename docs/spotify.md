@@ -40,7 +40,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 
 - [The policy](https://developer.spotify.com/policy) says that people known to be children must be blocked. Knuten asks the family once an account is connected, and shows a question instead of the player until somebody has answered. It cannot check the answer, and Spotify has not approved the solution, so never claim that it has.
 - The code is saved with the accounts in the Keychain and is removed with the last one. Views only learn whether there is a code, never what it is.
-- A locked player asks Spotify nothing. `playerSize` from `useSpotify()` is then hidden, whatever was chosen. The settings show no account names while there is a code, and ask for it at every visit.
+- A locked player asks Spotify nothing. `playerSize` from `useSpotify()` is then hidden, whatever was chosen. The settings show no account names while there is a code, and ask for it at every visit, but only once for all of their pages. Wrap a new page about the accounts in `SpotifyPage`, which does that.
 - The player locks when nobody has touched it for ten minutes, also counted in the background, and when the app restarts.
 - From the third wrong code in a row, each one doubles the wait, from 1 minute to at most 16. The count is saved before anybody is told that a code was wrong, so a restart does not help.
 - Anybody can start over by disconnecting every account. That gives no access to Spotify, since connecting again takes a login.

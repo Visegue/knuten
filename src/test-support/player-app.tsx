@@ -6,6 +6,8 @@ import { CalendarProvider } from "@/calendar/calendar-provider";
 import { sampleFamily } from "@/calendar/sample-calendar-source";
 import { SpotifyProvider } from "@/spotify/spotify-provider";
 import FamilyScreen from "../app/index";
+import AccountScreen from "../app/settings/spotify/account/[id]";
+import AddAccountScreen from "../app/settings/spotify/add";
 import SpotifySettingsScreen from "../app/settings/spotify/index";
 import UnlockScreen from "../app/unlock";
 import { flush, playing, requests } from "./spotify";
@@ -28,6 +30,8 @@ export async function renderApp(initialUrl = "/") {
       index: FamilyScreen,
       unlock: UnlockScreen,
       "settings/spotify/index": SpotifySettingsScreen,
+      "settings/spotify/account/[id]": AccountScreen,
+      "settings/spotify/add": AddAccountScreen,
     },
     { initialUrl },
   );

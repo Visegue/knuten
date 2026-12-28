@@ -5,6 +5,8 @@ import { Platform } from "react-native";
 import { describeError } from "@/diagnostics/describe-error";
 import { KnutenError, type ErrorFacts } from "@/diagnostics/knuten-error";
 
+/** Where the family's app ID and its users are managed. */
+export const DASHBOARD = "https://developer.spotify.com/dashboard";
 /** Must match the address registered with Spotify exactly. */
 export const REDIRECT_URI = "knuten://spotify";
 

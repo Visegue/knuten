@@ -8,8 +8,8 @@ import { Paragraph, Section } from "./prose";
 import { TextButton } from "./text-button";
 
 /** Asks whether children use the device, and lets the answer be changed. */
-export function ProtectionSection({ onChoose }: { onChoose: () => void }) {
-  const { protection, chooseCode } = useSpotify();
+export function ProtectionSection() {
+  const { protection, chooseCode, openSettings } = useSpotify();
   const [isChoosing, setIsChoosing] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function ProtectionSection({ onChoose }: { onChoose: () => void }) {
   const choose = async (next: string | null) => {
     setError(null);
     // The page must stay open for the one who chose the code.
-    onChoose();
+    openSettings();
     try {
       await chooseCode(next);
       setIsChoosing(false);

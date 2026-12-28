@@ -5,10 +5,8 @@ import { openLink } from "@/components/open-link";
 import { Paragraph, Section } from "@/components/prose";
 import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
-import { REDIRECT_URI } from "@/spotify/spotify-login";
+import { DASHBOARD, REDIRECT_URI } from "@/spotify/spotify-login";
 import { spacing } from "@/theme/theme";
-
-const DASHBOARD = "https://developer.spotify.com/dashboard";
 
 export default function SpotifyGuideScreen() {
   return (

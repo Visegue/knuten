@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { Slot } from "expo-router";
+import { router, Slot } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
-import { Platform, Text } from "react-native";
+import { Linking, Platform, Text } from "react-native";
 
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { SettingsProvider } from "@/settings/settings-provider";
@@ -20,6 +20,8 @@ import {
   respond,
 } from "@/test-support/spotify";
 import SettingsScreen from "../app/settings/index";
+import AccountScreen from "../app/settings/spotify/account/[id]";
+import AddAccountScreen from "../app/settings/spotify/add";
 import SpotifyGuideScreen from "../app/settings/spotify/guide";
 import SpotifySettingsScreen from "../app/settings/spotify/index";
 import SpotifyTermsScreen from "../app/settings/spotify/terms";
@@ -64,6 +66,8 @@ async function renderApp(initialUrl = "/settings/spotify") {
       ),
       "settings/index": SettingsScreen,
       "settings/spotify/index": SpotifySettingsScreen,
+      "settings/spotify/account/[id]": AccountScreen,
+      "settings/spotify/add": AddAccountScreen,
       "settings/spotify/guide": SpotifyGuideScreen,
       "settings/spotify/terms": SpotifyTermsScreen,
     },
@@ -71,6 +75,23 @@ async function renderApp(initialUrl = "/settings/spotify") {
   );
   await flush();
 }
+
+/** Opens the page of an account, from the list of them. */
+async function open(name: string) {
+  await fireEvent.press(
+    screen.getByRole("button", { name: new RegExp(`^Ändra ${name},`) }),
+  );
+  await flush();
+}
+const disconnect = async (name: string) => {
+  await open(name);
+  await press(`Koppla bort ${name}`);
+  await press("Ja, ta bort");
+  await flush();
+};
+const row = (name: string) =>
+  screen.getByRole("button", { name: new RegExp(`^Ändra ${name},`) }).props
+    .accessibilityLabel;
 
 async function logIn(appId = APP_ID) {
   await fireEvent.changeText(screen.getByLabelText("Klistra in app-id"), appId);
@@ -107,7 +128,8 @@ it("connects the first account and disconnects it again", async () => {
   await press("Koppla ett Spotify-konto");
   await logIn(` ${APP_ID.toUpperCase()} `);
 
-  expect(screen.getByText(/Kontot är kopplat/)).toBeTruthy();
+  expect(screen.getByText("Ada är kopplat.")).toBeTruthy();
+  expect(row("Ada")).toMatch(/Aktivt · Inloggad till/);
   expect(await saved()).toMatchObject({
     appId: APP_ID,
     accounts: [{ id: "ada", name: "Ada", refreshToken: "ny" }],
@@ -122,8 +144,7 @@ it("connects the first account and disconnects it again", async () => {
   );
   expect(url + requests[0]!.body.toString()).not.toContain("client_secret");
 
-  await press("Koppla bort Ada");
-  await press("Ja, ta bort");
+  await disconnect("Ada");
   expect(await saved()).toEqual({
     appId: APP_ID,
     accounts: [],
@@ -160,7 +181,7 @@ it.each([
   const accounts = [{ ...connected.accounts[0]!, loggedInAt }];
   await writeSpotify(JSON.stringify({ ...connected, accounts }));
   await renderApp();
-  expect(screen.queryByText("Logga in igen") !== null).toBe(isOffered);
+  expect(/Behöver logga in igen senast/.test(row("Ada"))).toBe(isOffered);
 });
 
 it.each(["{}", "[]", '{"appId":null}', '{"appId":null,"accounts":null}'])(
@@ -203,7 +224,8 @@ describe("another account", () => {
   };
   const logInAs = async (id: string, name: string) => {
     answers.me = { body: { id, display_name: name } };
-    await press("Koppla ett konto till");
+    await press("Lägg till konto");
+    await press("Kontot är tillagt, fortsätt");
     await press("Jag godkänner villkoren och integritetspolicyn");
     await press("Logga in hos Spotify");
   };
@@ -216,7 +238,7 @@ describe("another account", () => {
     expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
     expect(await saved()).toMatchObject({
       accounts: [
-        { id: "ada", refreshToken: "ny" },
+        { id: "ada", loggedInAt: connected.accounts[0]!.loggedInAt },
         { id: "bo", refreshToken: "bos" },
       ],
       activeId: "ada",
@@ -227,7 +249,8 @@ describe("another account", () => {
   it("needs its own approval of the terms", async () => {
     await writeSpotify(JSON.stringify(connected));
     await renderApp();
-    await press("Koppla ett konto till");
+    await press("Lägg till konto");
+    await press("Kontot är tillagt, fortsätt");
     await press("Logga in hos Spotify");
     expect(screen.getByText(/Läs och godkänn villkoren/)).toBeTruthy();
     expect(mockOpen).not.toHaveBeenCalled();
@@ -255,22 +278,79 @@ describe("another account", () => {
     );
     await renderApp();
     expect(screen.getByText(/^Sex konton är kopplade/)).toBeTruthy();
-    expect(screen.queryByText("Koppla ett konto till")).toBeNull();
+    expect(screen.queryByText("Lägg till konto")).toBeNull();
   });
 
-  it("explains that Spotify has to know about it", async () => {
+  it("starts with what has to be done at Spotify", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
     await writeSpotify(JSON.stringify(connected));
     await renderApp();
-    expect(
-      screen.getByText(/Högst sex konton ryms.*User Management/),
-    ).toBeTruthy();
+    await press("Lägg till konto");
+    expect(screen.getByText(/User Management.*e-postadress/)).toBeTruthy();
+    expect(screen.queryByText("Logga in hos Spotify")).toBeNull();
+    await press("Öppna Spotifys sida");
+    expect(openURL).toHaveBeenCalledWith(
+      "https://developer.spotify.com/dashboard",
+    );
+    await press("Kontot är tillagt, fortsätt");
+    expect(screen.getByText("Logga in hos Spotify")).toBeTruthy();
+  });
+
+  it("is only told about once", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    await logInAs("bo", "Bo");
+    expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
+    await open("Ada");
+    await act(async () => router.back());
+    await flush();
+    expect(row("Bo")).toBeTruthy();
+    expect(screen.queryByText("Bo är kopplat.")).toBeNull();
+  });
+
+  it("can be made the active one", async () => {
+    await writeSpotify(JSON.stringify(both));
+    await renderApp();
+    expect(row("Ada")).toMatch(/Aktivt/);
+    expect(row("Bo")).not.toMatch(/Aktivt/);
+    await open("Bo");
+    await press("Gör kontot aktivt");
+    expect(screen.getByText(/^Kontot är aktivt/)).toBeTruthy();
+    expect(screen.queryByText("Gör kontot aktivt")).toBeNull();
+    expect((await saved()).activeId).toBe("bo");
+    await press("‹ Spotify");
+    expect(row("Bo")).toMatch(/Aktivt/);
+    expect(row("Ada")).not.toMatch(/Aktivt/);
+  });
+
+  it("is told about when it was the wrong one that logged in", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    await open("Ada");
+    answers.me = { body: { id: "bo", display_name: "Bo" } };
+    await press("Logga in igen");
+    await press("Jag godkänner villkoren och integritetspolicyn");
+    await press("Logga in hos Spotify");
+    expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
+    expect(row("Ada")).toBeTruthy();
+  });
+
+  it("does not open the list when somebody has left meanwhile", async () => {
+    await writeSpotify(JSON.stringify(connected));
+    await renderApp();
+    const release = holdBack("/me");
+    await logInAs("bo", "Bo");
+    await press("‹ Spotify");
+    await press("‹ Inställningar");
+    await release();
+    expect(screen).toHavePathname("/settings");
+    expect((await saved()).accounts).toHaveLength(2);
   });
 
   it("stays when one is disconnected, and becomes the active one", async () => {
     await writeSpotify(JSON.stringify(both));
     await renderApp();
-    await press("Koppla bort Ada");
-    await press("Ja, ta bort");
+    await disconnect("Ada");
     expect(await saved()).toMatchObject({
       appId: APP_ID,
       accounts: [{ id: "bo" }],
@@ -291,8 +371,7 @@ describe("another account", () => {
       }),
     );
     await renderApp();
-    await press("Koppla bort Ada");
-    await press("Ja, ta bort");
+    await disconnect("Ada");
     expect((await saved()).preferredDevice?.id).toBe(left);
   });
 
@@ -301,16 +380,14 @@ describe("another account", () => {
     await renderApp();
     await logInAs("bo", "Bo");
     expect(screen.getByText("Bo är kopplat.")).toBeTruthy();
-    await press("Koppla bort Bo");
-    await press("Ja, ta bort");
+    await disconnect("Bo");
     expect(screen.queryByText("Bo är kopplat.")).toBeNull();
   });
 
   it("does not change the active one when it is disconnected", async () => {
     await writeSpotify(JSON.stringify(both));
     await renderApp();
-    await press("Koppla bort Bo");
-    await press("Ja, ta bort");
+    await disconnect("Bo");
     expect(await saved()).toMatchObject({
       accounts: [{ id: "ada" }],
       activeId: "ada",
@@ -327,8 +404,8 @@ describe("another account", () => {
           : respond(input, init),
       );
     await renderApp();
-    expect(screen.getAllByText(/har gått ut/)).toHaveLength(1);
-    expect(screen.getAllByText(/Kontot är kopplat/)).toHaveLength(1);
+    expect(row("Ada")).toMatch(/Behöver logga in igen$/);
+    expect(row("Bo")).toMatch(/5 juli/);
   });
 });
 
@@ -336,8 +413,7 @@ it("forgets the preferred playback device with the account", async () => {
   const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
   await writeSpotify(JSON.stringify({ ...connected, preferredDevice }));
   await renderApp("/settings/spotify");
-  await press("Koppla bort Ada");
-  await press("Ja, ta bort");
+  await disconnect("Ada");
   expect(await saved()).toEqual({
     appId: APP_ID,
     accounts: [],
@@ -453,7 +529,7 @@ it("saves a replaced refresh token", async () => {
     ...connected.accounts[0],
     refreshToken: "ny",
   });
-  expect(screen.getByText(/senast 5 juli/)).toBeTruthy();
+  expect(row("Ada")).toMatch(/5 juli/);
 });
 
 it("keeps the refresh token when Spotify does not send a new one", async () => {
@@ -472,8 +548,7 @@ it("does not bring back an account disconnected during a check", async () => {
     }),
   );
   await renderApp();
-  await press("Koppla bort Ada");
-  await press("Ja, ta bort");
+  await disconnect("Ada");
   answer(new Response(JSON.stringify(answers.token.body)));
   await flush();
   expect((await saved()).accounts[0]).toBeUndefined();
@@ -483,6 +558,8 @@ it("asks for a new login when the old one has ended", async () => {
   answers.token = { status: 400, body: { error: "invalid_grant" } };
   await writeSpotify(JSON.stringify(connected));
   await renderApp();
+  expect(row("Ada")).toMatch(/Behöver logga in igen$/);
+  await open("Ada");
   expect(screen.getByText(/har gått ut/)).toBeTruthy();
 
   answers.token = { body: { access_token: "at", refresh_token: "ny" } };
@@ -490,6 +567,7 @@ it("asks for a new login when the old one has ended", async () => {
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
   expect(screen.queryByText(/har gått ut/)).toBeNull();
+  expect(screen.getByText(/har loggat in igen/)).toBeTruthy();
   expect((await saved()).accounts[0].refreshToken).toBe("ny");
 });
 
@@ -508,6 +586,7 @@ it("does not bring back an account disconnected during a new login", async () =>
   await renderApp();
   answers.token = { body: { access_token: "at", refresh_token: "ny" } };
   const release = holdBack("/me");
+  await open("Ada");
   await press("Logga in igen");
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
@@ -528,10 +607,12 @@ it("does not bring back an account when everything is started over", async () =>
   await fireEvent.changeText(screen.getByLabelText("Kod"), "4711");
   await press("Lås upp");
   const release = holdBack("/me");
-  await press("Koppla ett konto till");
+  await press("Lägg till konto");
+  await press("Kontot är tillagt, fortsätt");
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
   // The page can be left and opened again meanwhile.
+  await press("‹ Spotify");
   await press("‹ Inställningar");
   await press("Konton och spelare");
   await press("Har ni glömt koden?");
@@ -561,6 +642,7 @@ it("keeps the account during a network failure and can try again", async () => {
   await writeSpotify(JSON.stringify(connected));
   jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error());
   await renderApp();
+  await open("Ada");
   expect(screen.getByText(/gick inte att nå/)).toBeTruthy();
   expect(screen.getByText(/Kontot är kopplat/)).toBeTruthy();
   expect(await saved()).toEqual(connected);
@@ -575,8 +657,9 @@ it("lets a saved app ID that Spotify refuses be replaced", async () => {
   answers.token = { status: 400, body: { error: "invalid_client" } };
   await writeSpotify(JSON.stringify(connected));
   await renderApp();
+  await open("Ada");
   expect(screen.getByText(/känner inte igen app-id/)).toBeTruthy();
-  await press("Logga in igen");
+  await press("‹ Spotify");
   await press("Ta bort app-id");
   expect(screen.getByText(/Då kopplas Ada också bort/)).toBeTruthy();
   await press("Ja, ta bort");
@@ -605,16 +688,14 @@ it("does not show the old account's error on a new one", async () => {
     return new Response('{"error":"invalid_grant"}', { status: 400 });
   });
   await renderApp();
-  await press("Koppla bort Ada");
-  await press("Ja, ta bort");
+  await disconnect("Ada");
   answers.me = { body: { id: "bo", display_name: "Bo" } };
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
-  expect(screen.getByText("Bo")).toBeTruthy();
+  expect(row("Bo")).toMatch(/Inloggad/);
   refuseAda();
   await flush();
-  expect(screen.getByText(/Kontot är kopplat/)).toBeTruthy();
-  expect(screen.queryByText(/har gått ut/)).toBeNull();
+  expect(row("Bo")).toMatch(/Inloggad/);
 });
 
 it("gives up when Spotify does not answer", async () => {
@@ -626,6 +707,7 @@ it("gives up when Spotify does not answer", async () => {
       }),
   );
   await renderApp();
+  await open("Ada");
   expect(screen.queryByText(/gick inte att nå/)).toBeNull();
   await act(async () => jest.advanceTimersByTime(20_000));
   await flush();

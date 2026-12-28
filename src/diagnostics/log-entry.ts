@@ -51,6 +51,8 @@ export const pages = [
   "/settings/calendar/[id]",
   "/settings/member/[id]",
   "/settings/spotify",
+  "/settings/spotify/account/[id]",
+  "/settings/spotify/add",
   "/settings/spotify/guide",
   "/settings/spotify/terms",
   "/settings/troubleshooting",

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -14,6 +15,7 @@ import {
   createActions,
   loadConnection,
   notConnected,
+  type Connected,
   type PlayerSize,
 } from "./accounts";
 import type { PlaybackDevice, PreferredDevice } from "./devices";
@@ -21,7 +23,7 @@ import type { Command, Playback, PlaylistCommand } from "./playback";
 import type { PlaylistPage } from "./playlists";
 import type { SpotifyAccount } from "./spotify-login";
 
-export type { PlayerSize };
+export type { Connected, PlayerSize };
 
 /** What views may know. The login itself stays with `createActions`. */
 export type ConnectedAccount = Pick<
@@ -50,6 +52,13 @@ type SpotifyState = {
   unlockPlayer: () => void;
   /** Puts off the locking, which happens when nobody has touched it. */
   touchPlayer: () => void;
+  /** False when the code is needed first. */
+  areSettingsOpen: boolean;
+  /** Until nobody has touched them for a while, or has left them. */
+  openSettings: () => void;
+  touchSettings: () => void;
+  /** Tells that a page of the settings is open. Returns what to call after. */
+  enterSettings: () => () => void;
   /** For those who have forgotten the code. */
   disconnectAll: () => Promise<void>;
   /** The size to show, which is hidden while the player is locked. */
@@ -74,7 +83,7 @@ type SpotifyState = {
    * Uses the saved app ID when none is given. An account that is already
    * connected gets the new login. Tells whose account it was.
    */
-  connect: (appId?: string) => Promise<{ name: string; isNew: boolean }>;
+  connect: (appId?: string) => Promise<Connected>;
   /** Throws a SpotifyError if the login no longer works. */
   checkLogin: (id: string) => Promise<void>;
   /** Deletes everything about the account but keeps the family's app ID. */
@@ -99,6 +108,27 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
   const lock = useCallback(() => setIsUnlocked(false), []);
   // Here and not in the player, which can crash or be replaced meanwhile.
   const touchPlayer = useIdleTimer(isUnlocked, LOCK_TIME, lock);
+  const [hasOpened, setHasOpened] = useState(false);
+  const closeSettings = useCallback(() => setHasOpened(false), []);
+  const touchSettings = useIdleTimer(hasOpened, LOCK_TIME, closeSettings);
+  const openPages = useRef(0);
+  const settings = useMemo(() => {
+    const closeIfLeft = async () => {
+      // One page can take over from another.
+      await null;
+      if (openPages.current === 0) closeSettings();
+    };
+    return {
+      openSettings: () => setHasOpened(true),
+      enterSettings: () => {
+        openPages.current += 1;
+        return () => {
+          openPages.current -= 1;
+          void closeIfLeft();
+        };
+      },
+    };
+  }, [closeSettings]);
   const isLocked = protection === "code" && !isUnlocked;
   const playerSize = isLocked
     ? "hidden"
@@ -149,6 +179,9 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
       ...actions,
       ...forActive,
       ...locking,
+      ...settings,
+      areSettingsOpen: protection !== "code" || hasOpened,
+      touchSettings,
       touchPlayer,
       protection,
       isLocked,
@@ -163,6 +196,9 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
     actions,
     forActive,
     locking,
+    settings,
+    hasOpened,
+    touchSettings,
     touchPlayer,
     protection,
     isLocked,

@@ -1,31 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Row } from "@/components/row";
 import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
 import { describeMembers } from "@/domain/family";
 import { useSettings } from "@/settings/settings-provider";
 import { useSpotify } from "@/spotify/spotify-provider";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
-
-type RowProps = { title: string; detail?: string; color?: string; href: Href };
-
-function Row({ title, detail, color, href }: RowProps) {
-  const router = useRouter();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[`Ändra ${title}`, detail].filter(Boolean).join(", ")}
-      onPress={() => router.push(href)}
-      style={styles.row}
-    >
-      {color && <View style={[styles.dot, { backgroundColor: color }]} />}
-      <Text style={styles.rowTitle}>{title}</Text>
-      {detail && <Text style={styles.rowDetail}>{detail}</Text>}
-    </Pressable>
-  );
-}
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -160,19 +143,11 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minHeight: touchTarget + spacing.sm,
   },
-  troubleshooting: { borderTopColor: colors.border, borderTopWidth: 1 },
-  dot: { borderRadius: 10, height: 20, width: 20 },
   rowTitle: {
     color: colors.ink,
     flex: 1,
     fontFamily: fonts.medium,
     fontSize: 19,
   },
-  rowDetail: {
-    color: colors.inkMuted,
-    flexShrink: 1,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    textAlign: "right",
-  },
+  troubleshooting: { borderTopColor: colors.border, borderTopWidth: 1 },
 });
