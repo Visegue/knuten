@@ -394,6 +394,29 @@ it("renews a login only once when it is checked twice at the same time", async (
   expect((await saved()).account.refreshToken).toBe("ny");
 });
 
+it("does not show the old account's error on a new one", async () => {
+  await writeSpotify(JSON.stringify(connected));
+  let refuseAda = () => {};
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (!String(init?.body).includes("gammal")) return respond(input, init);
+    await new Promise<void>((resolve) => {
+      refuseAda = resolve;
+    });
+    return new Response('{"error":"invalid_grant"}', { status: 400 });
+  });
+  await renderApp();
+  await press("Koppla bort kontot");
+  await press("Ja, ta bort");
+  answers.me = { body: { id: "bo", display_name: "Bo" } };
+  await press("Jag godkänner villkoren och integritetspolicyn");
+  await press("Logga in hos Spotify");
+  expect(screen.getByText("Bo")).toBeTruthy();
+  refuseAda();
+  await flush();
+  expect(screen.getByText(/Kontot är kopplat/)).toBeTruthy();
+  expect(screen.queryByText(/har gått ut/)).toBeNull();
+});
+
 it("gives up when Spotify does not answer", async () => {
   await writeSpotify(JSON.stringify(connected));
   jest.spyOn(globalThis, "fetch").mockImplementation(
