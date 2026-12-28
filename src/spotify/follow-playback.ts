@@ -1,5 +1,5 @@
 import { reportError } from "@/diagnostics/report-error";
-import type { Command, Playback } from "./playback";
+import { goBack, positionAt, type Command, type Playback } from "./playback";
 import { SpotifyError, type SpotifyProblem } from "./spotify-login";
 
 /** Spotify does not say how often it may be asked, so this is a careful guess. */
@@ -55,9 +55,11 @@ export const needsDevice = (problem: SpotifyProblem) =>
 
 function nextUpdate(playback: Playback | null): number {
   if (!playback?.isPlaying) return IDLE_INTERVAL;
-  const { remaining } = playback;
+  const { position, duration } = playback;
+  const remaining =
+    position === null || duration === null ? 0 : duration - position;
   // Show the next track soon after this one ends.
-  return remaining
+  return remaining > 0
     ? Math.min(remaining + 2000, PLAYING_INTERVAL)
     : PLAYING_INTERVAL;
 }
@@ -73,6 +75,12 @@ const isReplacedBy = (command: Command, other: Command) =>
 
 /** Speakers round the volume to steps of their own. */
 const VOLUME_MARGIN = 4;
+/**
+ * Spotify's own count can be behind after going to another place, but hardly
+ * ahead. In milliseconds.
+ */
+const MOST_BEHIND = 3000;
+const MOST_AHEAD = 500;
 
 type Expected = {
   isPlaying?: boolean | undefined;
@@ -82,10 +90,20 @@ type Expected = {
   volumeBefore?: number | null | undefined;
   /** The playlist that should play. */
   context?: string | undefined;
-  /** Set when tracks have been skipped, with what played before. */
+  /** What is shown after going to another place in it. */
+  sought?: Playback | undefined;
+  /** The earliest place gone to since the last answer that agreed. */
+  earliest?: number | undefined;
+  /** Set when tracks have been skipped, with what was heard before. */
   otherThan?: Playback | undefined;
   skips?: number;
 };
+
+/** Counts up to now, so that a pause after this is not counted as played. */
+function countUp(playback: Playback): Playback {
+  const now = Date.now();
+  return { ...playback, position: positionAt(playback, now), readAt: now };
+}
 
 /** What a command should lead to, before Spotify has answered. */
 function foresee(playback: Playback, command: Command): Playback {
@@ -110,6 +128,9 @@ function foresee(playback: Playback, command: Command): Playback {
         ...playback,
         isPlaying: true,
         context: command.uri,
+        position: 0,
+        // It starts with its first track.
+        canSkipPrevious: false,
         device: command.device ? { ...command.device, isActive: true } : device,
       };
     case "volume":
@@ -117,8 +138,13 @@ function foresee(playback: Playback, command: Command): Playback {
         ...playback,
         device: device && { ...device, volume: command.percent },
       };
-    default:
-      return playback;
+    case "seek":
+      return { ...playback, position: command.position };
+    case "next":
+      // Another track starts, and then there is one to go back to.
+      return { ...playback, position: 0, canSkipPrevious: true };
+    case "previous":
+      return { ...playback, position: 0 };
   }
 }
 
@@ -139,6 +165,8 @@ export function createFollower(
   let view = loading;
   /** What Spotify last said, whatever is shown. */
   let known: Playback | null = null;
+  /** The last answer with something in it, which can still be shown. */
+  let heard: Playback | null = null;
   /** Null when stopped. Aborted when its answer is not wanted any more. */
   let latest: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout>;
@@ -168,8 +196,15 @@ export function createFollower(
   };
 
   const hasCaughtUp = (playback: Playback | null): boolean => {
-    const { isPlaying, otherThan, device, volume, volumeBefore, context } =
-      expected;
+    const {
+      isPlaying,
+      otherThan,
+      device,
+      volume,
+      volumeBefore,
+      context,
+      sought,
+    } = expected;
     if (!playback) return isPlaying === false;
     if (isPlaying !== undefined && isPlaying !== playback.isPlaying) {
       return false;
@@ -183,6 +218,13 @@ export function createFollower(
       if (actual === volumeBefore && actual !== volume) return false;
     }
     if (context !== undefined && context !== playback.context) return false;
+    // Without a skip before it, another track has already taken over.
+    if (sought && (otherThan || sought.link === playback.link)) {
+      const actual = positionAt(playback, Date.now()) ?? 0;
+      const wanted = positionAt(sought, Date.now()) ?? 0;
+      if (actual < wanted - MOST_BEHIND) return false;
+      if (actual > wanted + MOST_AHEAD) return false;
+    }
     if (!otherThan) return true;
     return (
       playback.link !== otherThan.link ||
@@ -191,6 +233,15 @@ export function createFollower(
       (playback.position ?? 0) < (otherThan.position ?? 0)
     );
   };
+
+  /**
+   * What an outdated answer can show, before a skip. It can be behind what
+   * Knuten has counted, but not behind the last answer or a place gone to.
+   */
+  const beforeSkip = (): Playback | undefined =>
+    heard
+      ? { ...heard, position: expected.earliest ?? heard.position }
+      : undefined;
 
   /** `attempt` counts the answers since a command, which can be outdated. */
   const read = async (attempt: number = SETTLING.length): Promise<void> => {
@@ -202,6 +253,7 @@ export function createFollower(
       if (signal.aborted) return;
       failures = 0;
       known = playback;
+      heard = playback ?? heard;
       // Choosing a device should move this music, not replace it.
       if (playback?.isPlaying && view.unplaced) update({ unplaced: null });
       const nextDelay = SETTLING[attempt];
@@ -364,6 +416,7 @@ export function createFollower(
       clearTimeout(timer);
       clearTimeout(noticeTimer);
       known = null;
+      heard = null;
       waiting = [];
       isSending = false;
       expected = {};
@@ -376,9 +429,14 @@ export function createFollower(
     dismiss() {
       update({ unplaced: null });
     },
-    press(command: Command) {
+    press(pressed: Command) {
       const { state } = view;
-      const playback = state.status === "playback" ? state.playback : null;
+      const playback =
+        state.status === "playback" ? countUp(state.playback) : null;
+      const command =
+        pressed.type === "previous" && playback
+          ? goBack(playback, Date.now())
+          : pressed;
       const isStart = ["play", "start", "playlist"].includes(command.type);
       const canStart = state.status === "nothing" && isStart;
       if (!latest || (!playback && !canStart)) return;
@@ -408,7 +466,8 @@ export function createFollower(
           isPlaying: true,
           context: uri,
           device: device?.id ?? undefined,
-          otherThan: playback ?? undefined,
+          otherThan: beforeSkip(),
+          earliest: expected.earliest,
           // A skip before it can show another track on the way.
           skips: expected.skips && expected.skips + 1,
         };
@@ -421,16 +480,24 @@ export function createFollower(
           ...expected,
           isPlaying: undefined,
           context: undefined,
-          otherThan: playback ?? undefined,
+          sought: undefined,
+          otherThan: beforeSkip(),
           // A playlist that has not started yet is a step on the way too.
           skips: (expected.skips ?? (expected.context ? 1 : 0)) + 1,
         };
       }
+      const foreseen = playback && foresee(playback, command);
+      if (command.type === "seek" && foreseen) {
+        const { earliest = heard?.position ?? 0 } = expected;
+        expected = {
+          ...expected,
+          sought: foreseen,
+          earliest: Math.min(earliest, command.position),
+        };
+      }
       update({
         // What will start is not known yet.
-        state: playback
-          ? stateOf(foresee(playback, command))
-          : { status: "loading" },
+        state: foreseen ? stateOf(foreseen) : { status: "loading" },
         refusal: null,
         unplaced: null,
       });

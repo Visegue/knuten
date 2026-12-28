@@ -91,7 +91,8 @@ type Name =
   | "play"
   | "pause"
   | "next"
-  | "previous";
+  | "previous"
+  | "seek";
 const done: Answer = { status: 204, body: "" };
 const usualAnswers = (): Record<Name, Answer> => ({
   token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
@@ -111,6 +112,7 @@ const usualAnswers = (): Record<Name, Answer> => ({
   pause: done,
   next: done,
   previous: done,
+  seek: done,
 });
 
 /** What Spotify answers, by the last part of the address, or "move". */
