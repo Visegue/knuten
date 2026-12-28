@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   Checkbox,
@@ -10,14 +10,18 @@ import {
 } from "@/components/form";
 import { Notice } from "@/components/notice";
 import { openLink } from "@/components/open-link";
+import { useNow } from "@/components/use-now";
 import { Paragraph, Section } from "@/components/prose";
 import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
 import { toDayKey } from "@/domain/day";
+import { joinNames } from "@/domain/family";
 import { formatDate } from "@/domain/format";
+import { MOST_ACCOUNTS } from "@/spotify/accounts";
 import {
   SpotifyError,
   loginEndsAt,
+  needsLoginSoon,
   type SpotifyProblem,
 } from "@/spotify/spotify-login";
 import { useSpotify, type ConnectedAccount } from "@/spotify/spotify-provider";
@@ -27,6 +31,7 @@ const problemTexts: Record<SpotifyProblem, string> = {
     "Det här är inget app-id. Kopiera hela Client ID från appens sida hos Spotify. Det har 32 tecken.",
   "wrong-app-id":
     "Spotify känner inte igen app-id:t. Kopiera Client ID på nytt från appens sida hos Spotify. Är ett app-id redan sparat tar du bort det först.",
+  full: "Sex konton är redan kopplade, och fler tillåter inte Spotify. Koppla bort ett av dem först.",
   cancelled:
     "Inloggningen avbröts. Visade Spotify INVALID_CLIENT är app-id:t fel, eller så skiljer sig adressen under Redirect URI från den i guiden.",
   declined: "Du godkände inte Knuten hos Spotify, så kontot kopplades inte.",
@@ -57,9 +62,15 @@ const describe = (caught: unknown) =>
     ? problemTexts[caught.problem]
     : "Uppgifterna kunde inte läsas eller sparas på enheten. Försök igen.";
 
-function ConnectForm() {
+function ConnectForm({
+  title,
+  onConnected,
+}: {
+  title: string;
+  onConnected: (outcome: string) => void;
+}) {
   const router = useRouter();
-  const { account, hasAppId, connect, removeAppId } = useSpotify();
+  const { hasAppId, connect } = useSpotify();
   const [appId, setAppId] = useState("");
   const [hasAccepted, setHasAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +83,10 @@ function ConnectForm() {
       await action();
     } catch (caught) {
       setError(describe(caught));
+      // Somebody else may be the next to try.
+      const isTypo =
+        caught instanceof SpotifyError && caught.problem === "not-an-app-id";
+      if (!isTypo) setHasAccepted(false);
     }
     setIsBusy(false);
   };
@@ -81,27 +96,19 @@ function ConnectForm() {
       setError("Läs och godkänn villkoren och integritetspolicyn först.");
       return;
     }
-    void run(() => connect(hasAppId ? undefined : appId));
+    void run(async () => {
+      const { name, isNew } = await connect(hasAppId ? undefined : appId);
+      onConnected(
+        isNew
+          ? `${name} är kopplat.`
+          : `${name} var redan kopplat och har loggat in igen.`,
+      );
+    });
   };
 
   return (
     <>
-      {hasAppId ? (
-        <Section title="App-id">
-          <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
-          {!isBusy && (
-            <RemoveButton
-              label="Ta bort app-id"
-              confirmation={
-                account
-                  ? `Vill du ta bort app-id:t? Då kopplas ${account.name} också bort.`
-                  : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
-              }
-              onConfirm={() => void run(removeAppId)}
-            />
-          )}
-        </Section>
-      ) : (
+      {!hasAppId && (
         <Section title="App-id">
           <Paragraph>
             Familjen behöver ett eget app-id från Spotify. Guiden visar hur du
@@ -122,7 +129,7 @@ function ConnectForm() {
           />
         </Section>
       )}
-      <Section title="Koppla kontot">
+      <Section title={title}>
         <TextButton
           label="Läs villkor och integritetspolicy"
           onPress={() => router.push("/settings/spotify/terms")}
@@ -143,8 +150,51 @@ function ConnectForm() {
   );
 }
 
-function AccountDetails({ account }: { account: ConnectedAccount }) {
+/** The app ID is shared, so removing it concerns every account. */
+function SavedAppId() {
+  const { accounts, removeAppId } = useSpotify();
+  const [error, setError] = useState<string | null>(null);
+
+  const remove = async () => {
+    setError(null);
+    try {
+      await removeAppId();
+    } catch {
+      setError("App-id:t kunde inte tas bort. Försök igen.");
+    }
+  };
+
+  return (
+    <Section title="App-id">
+      <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
+      <FormError text={error} />
+      <RemoveButton
+        label="Ta bort app-id"
+        confirmation={
+          accounts.length > 0
+            ? `Vill du ta bort app-id:t? Då kopplas ${joinNames(accounts.map(({ name }) => name))} också bort.`
+            : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
+        }
+        onConfirm={() => void remove()}
+      />
+    </Section>
+  );
+}
+
+function AccountDetails({
+  account,
+  isLoggingIn,
+  logInAgain,
+  onRemove,
+}: {
+  account: ConnectedAccount;
+  isLoggingIn: boolean;
+  logInAgain: () => void;
+  onRemove: () => void;
+}) {
+  const { id, name } = account;
   const { checkLogin, disconnect } = useSpotify();
+  const now = useNow();
   const [problem, setProblem] = useState<unknown>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const needsNewLogin =
@@ -154,11 +204,11 @@ function AccountDetails({ account }: { account: ConnectedAccount }) {
   const isOpen = useRef(true);
   const check = useCallback(async () => {
     try {
-      await checkLogin();
+      await checkLogin(id);
     } catch (caught) {
       if (isOpen.current) setProblem(caught);
     }
-  }, [checkLogin]);
+  }, [checkLogin, id]);
 
   useEffect(() => {
     isOpen.current = true;
@@ -175,62 +225,112 @@ function AccountDetails({ account }: { account: ConnectedAccount }) {
 
   const remove = async () => {
     setRemoveError(null);
+    onRemove();
     try {
-      await disconnect();
+      await disconnect(id);
     } catch {
       setRemoveError("Kontot kunde inte kopplas bort. Försök igen.");
     }
   };
 
   return (
-    <>
-      <Section title={account.name}>
-        {!needsNewLogin && (
-          <Paragraph>
-            Kontot är kopplat. Spotify kräver en ny inloggning senast{" "}
-            {formatDate(toDayKey(loginEndsAt(account)))}.
-          </Paragraph>
-        )}
-        {problem !== null && <FormError text={describe(problem)} />}
-        {problem !== null && !needsNewLogin && (
-          <TextButton label="Försök igen" onPress={checkAgain} />
-        )}
-      </Section>
-      {needsNewLogin && <ConnectForm />}
-      <Section title="Koppla bort">
+    <Section title={name}>
+      {!needsNewLogin && (
         <Paragraph>
-          Alla uppgifter om kontot raderas från enheten. Du kan också ta bort
-          Knutens åtkomst på ditt konto hos Spotify.
+          Kontot är kopplat. Spotify kräver en ny inloggning senast{" "}
+          {formatDate(toDayKey(loginEndsAt(account)))}.
         </Paragraph>
-        <TextButton
-          label="Öppna mitt konto hos Spotify"
-          onPress={() => openLink(ACCOUNT_PAGE)}
-        />
-        <FormError text={removeError} />
-        <RemoveButton
-          label="Koppla bort kontot"
-          confirmation={`Vill du koppla bort ${account.name}?`}
-          onConfirm={() => void remove()}
-        />
-      </Section>
-    </>
+      )}
+      {problem !== null && <FormError text={describe(problem)} />}
+      {problem !== null && !needsNewLogin && (
+        <TextButton label="Försök igen" onPress={checkAgain} />
+      )}
+      {!isLoggingIn && (needsNewLogin || needsLoginSoon(account, now)) && (
+        <TextButton label="Logga in igen" onPress={logInAgain} />
+      )}
+      <FormError text={removeError} />
+      <RemoveButton
+        label={`Koppla bort ${name}`}
+        confirmation={`Vill du koppla bort ${name}? Alla uppgifter om kontot raderas från enheten.`}
+        onConfirm={() => void remove()}
+      />
+    </Section>
   );
 }
 
 export default function SpotifySettingsScreen() {
-  const { account } = useSpotify();
+  const { accounts, hasAppId } = useSpotify();
+  /** Whose login is renewed, by ID, or "add" for another account. */
+  const [form, setForm] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const isFirst = accounts.length === 0;
+  const isFull = accounts.length >= MOST_ACCOUNTS;
+
+  const openForm = (next: string) => {
+    setOutcome(null);
+    setForm(next);
+  };
+  const connected = (text: string) => {
+    setForm(null);
+    setOutcome(text);
+  };
+
   return (
     <SettingsPage
       title="Spotify"
       back={{ label: "Inställningar", href: "/settings" }}
     >
       <Notice text="Spotify-delen är tills vidare bara för enheter som vuxna använder. Spotify tillåter inte att barn kommer åt den." />
-      {account ? (
-        // A new login starts over with a fresh check.
-        <AccountDetails key={account.loggedInAt} account={account} />
-      ) : (
-        <ConnectForm />
+      {outcome && !isFirst && <Notice text={outcome} />}
+      {accounts.map((account) => (
+        <Fragment key={account.id}>
+          <AccountDetails
+            // A new login starts over with a fresh check.
+            key={account.loggedInAt}
+            account={account}
+            isLoggingIn={form === account.id}
+            logInAgain={() => openForm(account.id)}
+            onRemove={() => setOutcome(null)}
+          />
+          {form === account.id && (
+            <ConnectForm
+              title={`Logga in igen med ${account.name}`}
+              onConnected={connected}
+            />
+          )}
+        </Fragment>
+      ))}
+      {!isFirst && (
+        <Section title="Fler konton">
+          <Paragraph>
+            {isFull
+              ? "Sex konton är kopplade, och fler tillåter inte Spotify."
+              : "Högst sex konton ryms: den som skapade app-id:t och fem till. Lägg först till det nya kontot hos Spotify, under User Management på appens sida, som steg 4 i guiden visar."}
+          </Paragraph>
+          {!isFull && form !== "add" && (
+            <TextButton
+              label="Koppla ett konto till"
+              onPress={() => openForm("add")}
+            />
+          )}
+        </Section>
       )}
+      {(isFirst || form === "add") && (
+        <ConnectForm title="Koppla kontot" onConnected={connected} />
+      )}
+      {!isFirst && (
+        <Section title="Knutens åtkomst">
+          <Paragraph>
+            När ett konto är bortkopplat kan du också ta bort Knutens åtkomst på
+            kontot hos Spotify.
+          </Paragraph>
+          <TextButton
+            label="Öppna mitt konto hos Spotify"
+            onPress={() => openLink(ACCOUNT_PAGE)}
+          />
+        </Section>
+      )}
+      {hasAppId && <SavedAppId />}
     </SettingsPage>
   );
 }

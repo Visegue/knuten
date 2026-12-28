@@ -36,6 +36,7 @@ export type SpotifyAccount = {
 export type SpotifyProblem =
   | "not-an-app-id"
   | "wrong-app-id"
+  | "full"
   | "cancelled"
   | "declined"
   | "not-listed"
@@ -102,6 +103,15 @@ export const loginEndsAt = ({
   loggedInAt,
 }: Pick<SpotifyAccount, "loggedInAt">): Date =>
   new Date(new Date(loggedInAt).getTime() + LOGIN_LIFETIME);
+
+/** How long before a login ends that Knuten reminds about it. */
+const REMINDER_TIME = 14 * 24 * 60 * 60_000;
+
+/** Whether somebody should log in again, before or after the login has ended. */
+export const needsLoginSoon = (
+  account: Pick<SpotifyAccount, "loggedInAt">,
+  now: Date,
+): boolean => loginEndsAt(account).getTime() - now.getTime() <= REMINDER_TIME;
 
 async function request(
   url: string,

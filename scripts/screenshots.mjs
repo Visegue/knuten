@@ -34,6 +34,22 @@ const largeWithPreferred = JSON.stringify({
   playerSize: "large",
   preferredDevice: { id: "living-room", name: "Vardagsrummet", kind: "tv" },
 });
+const { account } = connection;
+const several = {
+  appId: connection.appId,
+  accounts: [
+    account,
+    {
+      ...account,
+      id: "bo",
+      name: "Bo",
+      loggedInAt: "2025-09-28T07:00:00.000Z",
+    },
+    { ...account, id: "cleo", name: "Cleo" },
+  ],
+  activeId: "ada",
+  playerSize: "large",
+};
 const kitchen = {
   id: "kitchen",
   name: "Köket",
@@ -211,6 +227,19 @@ const scenes = [
     spotify: connected.replace("2026-01-06T07:00:00.000Z", "okänt"),
     shows: "sidan kan inte visas",
   },
+  {
+    name: "spotify-accounts",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(several),
+    shows: "Fler konton",
+  },
+  {
+    name: "spotify-login-again",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(several),
+    press: "Logga in igen",
+    shows: "Logga in igen med Bo",
+  },
   { name: "player-mini", shows: "Regn på taket" },
   { name: "player-hidden", press: "Dölj", shows: "Visa spelaren" },
   {
@@ -276,6 +305,11 @@ const scenes = [
       },
     },
     shows: "Fredagsmys",
+  },
+  {
+    name: "player-accounts",
+    spotify: JSON.stringify(several),
+    shows: "Bo behöver logga in igen",
   },
   {
     name: "player-playlists-none",

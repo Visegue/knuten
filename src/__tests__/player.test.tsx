@@ -50,8 +50,8 @@ function SpotifySettings() {
   const { signal } = new AbortController();
   return (
     <>
-      <Text onPress={() => void disconnect()}>Koppla bort</Text>
-      <Text onPress={tell(checkLogin)}>Kontrollera</Text>
+      <Text onPress={() => void disconnect("ada")}>Koppla bort</Text>
+      <Text onPress={tell(() => checkLogin("ada"))}>Kontrollera</Text>
       <Text onPress={tell(() => connect())}>Koppla</Text>
       <Text onPress={tell(() => fetchPlayback(signal))}>Hämta</Text>
       <Text>{outcome}</Text>
@@ -190,7 +190,7 @@ it("keeps a new refresh token that could not be saved", async () => {
     requests.flatMap(({ body }) => body.get("refresh_token") ?? []),
   ).toEqual(["gammal", "ny", "nyare"]);
   const saved = JSON.parse((await readSpotify())!);
-  expect(saved.account.refreshToken).toBe("nyast");
+  expect(saved.accounts[0].refreshToken).toBe("nyast");
 });
 
 it.each([
@@ -225,7 +225,7 @@ it.each([
     await flush();
     expect(JSON.parse((await readSpotify())!)).toMatchObject({
       playerSize: "hidden",
-      account: { refreshToken: failedSaves ? "nyare" : "ny" },
+      accounts: [{ refreshToken: failedSaves ? "nyare" : "ny" }],
     });
   },
 );
@@ -269,7 +269,7 @@ it("tries a new access token once when Spotify refuses the old one", async () =>
   answers.player = { status: 401, body: {} };
   await wait(PLAYING_INTERVAL);
   expect([asked("/token"), asked("/player")]).toEqual([2, 3]);
-  expect(screen.getByText("Inloggningen har gått ut.")).toBeTruthy();
+  expect(screen.getByText("Inloggningen för Ada har gått ut.")).toBeTruthy();
   await wait(10 * IDLE_INTERVAL);
   expect(asked("/player")).toBe(3);
 });
@@ -378,7 +378,7 @@ it("waits an hour when the quota is used up and no time is given", async () => {
 it("tells when the login has ended and leads to a new one", async () => {
   answers.token = { status: 400, body: { error: "invalid_grant" } };
   await renderApp();
-  expect(screen.getByText("Inloggningen har gått ut.")).toBeTruthy();
+  expect(screen.getByText("Inloggningen för Ada har gått ut.")).toBeTruthy();
   await wait(10 * IDLE_INTERVAL);
   expect(requests).toHaveLength(1);
   await press("Logga in igen");
@@ -433,7 +433,8 @@ it("drops an answer about an account that has been disconnected", async () => {
   expect(screen.queryByText("Dölj")).toBeNull();
   expect(JSON.parse((await readSpotify())!)).toEqual({
     appId: APP_ID,
-    account: null,
+    accounts: [],
+    activeId: null,
   });
   expect(
     inspect(

@@ -14,6 +14,7 @@ import {
 import { usePlayback } from "@/spotify/use-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
+import { AccountSwitcher } from "./account-switcher";
 import { LargePlayer, type Tab } from "./large-player";
 import { openLink } from "./open-link";
 import {
@@ -91,12 +92,16 @@ function Contents({
       return (
         <Message
           isProblem
-          text={describeProblem(
-            problem,
-            retryAt,
-            now,
-            "Det gick inte att hämta vad som spelas.",
-          )}
+          text={
+            problem === "expired"
+              ? `Inloggningen för ${account.name} har gått ut.`
+              : describeProblem(
+                  problem,
+                  retryAt,
+                  now,
+                  "Det gick inte att hämta vad som spelas.",
+                )
+          }
           // Spotify has said when it may be asked again.
           actions={problem === "busy" ? [] : [action]}
         />
@@ -200,6 +205,7 @@ function OpenPlayer({
   if (isLarge) {
     return (
       <LargePlayer
+        accountId={account.id}
         view={view}
         press={press}
         dismiss={dismiss}
@@ -208,6 +214,7 @@ function OpenPlayer({
         contents={contents}
         notice={notice}
         controls={controls}
+        accounts={<AccountSwitcher active={account} />}
         sizeButtons={sizeButtons}
       />
     );

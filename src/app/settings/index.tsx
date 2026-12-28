@@ -31,7 +31,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { settings } = useSettings();
   const { members, calendars } = settings;
-  const { account } = useSpotify();
+  const { accounts } = useSpotify();
 
   return (
     <SettingsPage
@@ -99,10 +99,10 @@ export default function SettingsScreen() {
         <Text accessibilityRole="header" style={styles.heading}>
           Spotify
         </Text>
-        {account ? (
+        {accounts.length > 0 ? (
           <Row
-            title={account.name}
-            detail="Spotify-konto"
+            title={accounts.map(({ name }) => name).join(", ")}
+            detail={accounts.length > 1 ? "Spotify-konton" : "Spotify-konto"}
             href="/settings/spotify"
           />
         ) : (

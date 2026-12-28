@@ -294,9 +294,12 @@ export function createFollower(
       if (isDone) return;
       explain({ problem, command });
       // With a chosen device, that can be the reason too.
+      const isDeviceProblem =
+        problem === "refused" || problem === "not-controllable";
       const canMove =
         command.type === "playlist" &&
-        (needsDevice(problem) || (command.device && problem === "refused"));
+        !known?.isPlaying &&
+        (needsDevice(problem) || (command.device && isDeviceProblem));
       if (canMove) {
         update({ unplaced: command });
       }
@@ -310,14 +313,12 @@ export function createFollower(
     });
   };
 
-  /** A playlist that fails does not stop another that replaced it. */
+  /** What fails does not stop a playlist that somebody chose after it. */
   const trySending = async (command: Command) => {
     try {
       await sendCommand(command);
     } catch (caught) {
-      const isReplaced =
-        command.type === "playlist" &&
-        waiting.some(({ type }) => type === "playlist");
+      const isReplaced = waiting.some(({ type }) => type === "playlist");
       if (!isReplaced) throw caught;
       reportError(caught, { area: "player", step: "control-playback" });
     }
@@ -408,6 +409,8 @@ export function createFollower(
           context: uri,
           device: device?.id ?? undefined,
           otherThan: playback ?? undefined,
+          // A skip before it can show another track on the way.
+          skips: expected.skips && expected.skips + 1,
         };
       } else if (command.type === "volume") {
         const { volumeBefore = playback?.device?.volume } = expected;
