@@ -13,6 +13,7 @@ import { Platform, StyleSheet, Text } from "react-native";
 import { FamilyCalendar } from "@/calendar/family-calendar";
 import { KeepScreenAwake } from "@/components/keep-screen-awake";
 import { SettingsProvider } from "@/settings/settings-provider";
+import { SpotifyProvider } from "@/spotify/spotify-provider";
 import { colors, fonts, spacing } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 
@@ -45,12 +46,14 @@ export default function RootLayout() {
       <FamilyCalendar>
         {isTablet && Platform.OS !== "web" && <KeepScreenAwake />}
         <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.background },
-          }}
-        />
+        <SpotifyProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.background },
+            }}
+          />
+        </SpotifyProvider>
       </FamilyCalendar>
     </SettingsProvider>
   );

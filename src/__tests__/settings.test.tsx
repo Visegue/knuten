@@ -19,6 +19,7 @@ import {
   type Settings,
 } from "@/settings/settings";
 import { SettingsProvider, useSettings } from "@/settings/settings-provider";
+import { SpotifyProvider } from "@/spotify/spotify-provider";
 import { calendar, event } from "@/test-support/ical-fixtures";
 import FamilyScreen from "../app/index";
 import CalendarSettingsScreen from "../app/settings/calendar/[id]";
@@ -53,7 +54,9 @@ async function renderApp(initialUrl: string, settings: Settings) {
       _layout: () => (
         <SettingsProvider onLoadError={<Text>Fel</Text>}>
           <FamilyCalendar>
-            <Slot />
+            <SpotifyProvider>
+              <Slot />
+            </SpotifyProvider>
           </FamilyCalendar>
         </SettingsProvider>
       ),

@@ -5,6 +5,7 @@ import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
 import { describeMembers } from "@/domain/family";
 import { useSettings } from "@/settings/settings-provider";
+import { useSpotify } from "@/spotify/spotify-provider";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 
 type RowProps = { title: string; detail?: string; color?: string; href: Href };
@@ -29,6 +30,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { settings } = useSettings();
   const { members, calendars } = settings;
+  const { account } = useSpotify();
 
   return (
     <SettingsPage
@@ -92,6 +94,23 @@ export default function SettingsScreen() {
           )}
         </View>
       )}
+      <View>
+        <Text accessibilityRole="header" style={styles.heading}>
+          Spotify
+        </Text>
+        {account ? (
+          <Row
+            title={account.name}
+            detail="Spotify-konto"
+            href="/settings/spotify"
+          />
+        ) : (
+          <TextButton
+            label="Koppla ett Spotify-konto"
+            onPress={() => router.push("/settings/spotify")}
+          />
+        )}
+      </View>
     </SettingsPage>
   );
 }

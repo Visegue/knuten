@@ -5,6 +5,7 @@ import {
   readCalendar,
   writeCalendar,
   writeSettings,
+  writeSpotify,
 } from "@/settings/device-storage";
 
 jest.mock("expo-secure-store", () => ({
@@ -55,9 +56,12 @@ beforeEach(() => {
   mockWriteError = null;
 });
 
-it("keeps calendar links out of backups", async () => {
-  await writeSettings("{}");
-  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+it.each([
+  ["calendar links", writeSettings],
+  ["the Spotify login", writeSpotify],
+])("keeps %s out of backups", async (_, write) => {
+  await write("{}");
+  expect(SecureStore.setItemAsync).toHaveBeenLastCalledWith(
     expect.any(String),
     "{}",
     { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
