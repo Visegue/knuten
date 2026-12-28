@@ -88,10 +88,9 @@ type Expected = {
   context?: string | undefined;
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
-  /**
-   * Set when tracks have been skipped, with the last answer before. An outdated
-   * answer can be behind what Knuten has counted, but not behind that one.
-   */
+  /** The earliest place gone to since the last answer that agreed. */
+  earliest?: number | undefined;
+  /** Set when tracks have been skipped, with what was heard before. */
   otherThan?: Playback | undefined;
   skips?: number;
 };
@@ -162,6 +161,8 @@ export function createFollower(
   let view = loading;
   /** What Spotify last said, whatever is shown. */
   let known: Playback | null = null;
+  /** The last answer with something in it, which can still be shown. */
+  let heard: Playback | null = null;
   /** Null when stopped. Aborted when its answer is not wanted any more. */
   let latest: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout>;
@@ -228,6 +229,15 @@ export function createFollower(
     );
   };
 
+  /**
+   * What an outdated answer can show, before a skip. It can be behind what
+   * Knuten has counted, but not behind the last answer or a place gone to.
+   */
+  const beforeSkip = (): Playback | undefined =>
+    heard
+      ? { ...heard, position: expected.earliest ?? heard.position }
+      : undefined;
+
   /** `attempt` counts the answers since a command, which can be outdated. */
   const read = async (attempt: number = SETTLING.length): Promise<void> => {
     latest?.abort();
@@ -238,6 +248,7 @@ export function createFollower(
       if (signal.aborted) return;
       failures = 0;
       known = playback;
+      heard = playback ?? heard;
       // Choosing a device should move this music, not replace it.
       if (playback?.isPlaying && view.unplaced) update({ unplaced: null });
       const nextDelay = SETTLING[attempt];
@@ -400,6 +411,7 @@ export function createFollower(
       clearTimeout(timer);
       clearTimeout(noticeTimer);
       known = null;
+      heard = null;
       waiting = [];
       isSending = false;
       expected = {};
@@ -449,7 +461,7 @@ export function createFollower(
           isPlaying: true,
           context: uri,
           device: device?.id ?? undefined,
-          otherThan: known ?? undefined,
+          otherThan: beforeSkip(),
           // A skip before it can show another track on the way.
           skips: expected.skips && expected.skips + 1,
         };
@@ -463,14 +475,19 @@ export function createFollower(
           isPlaying: undefined,
           context: undefined,
           sought: undefined,
-          otherThan: known ?? undefined,
+          otherThan: beforeSkip(),
           // A playlist that has not started yet is a step on the way too.
           skips: (expected.skips ?? (expected.context ? 1 : 0)) + 1,
         };
       }
       const foreseen = playback && foresee(playback, command);
       if (command.type === "seek" && foreseen) {
-        expected = { ...expected, sought: foreseen };
+        const { earliest = heard?.position ?? 0 } = expected;
+        expected = {
+          ...expected,
+          sought: foreseen,
+          earliest: Math.min(earliest, command.position),
+        };
       }
       update({
         // What will start is not known yet.

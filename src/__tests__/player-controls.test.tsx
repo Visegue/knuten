@@ -151,6 +151,21 @@ describe("the back button", () => {
     expect(commands()).toEqual(["PUT seek", "POST previous"]);
   });
 
+  it.each(["Bakåt", "Nästa låt"])(
+    "waits for the other track when %s follows at once",
+    async (label) => {
+      await renderApp();
+      await push("Bakåt");
+      await push(label);
+      // Only the first command shows yet.
+      answers.player = at(300);
+      await wait(300);
+      answers.player = { body: nextTrack };
+      await wait(700);
+      expect(screen.getByText("Sol i maj")).toBeTruthy();
+    },
+  );
+
   it("leads back to the first track right after a skip from it", async () => {
     answers.player = at(60_000, {
       actions: { disallows: { skipping_prev: true } },
@@ -209,6 +224,20 @@ it("waits for the next track when Spotify is behind the count", async () => {
   await renderApp();
   await wait(5000);
   answers.player = { body: { ...playing, progress_ms: 63_500 } };
+  await push("Nästa låt");
+  await wait(300);
+  answers.player = { body: nextTrack };
+  await wait(700);
+  expect(screen.getByText("Sol i maj")).toBeTruthy();
+});
+
+it("waits for the next track although Spotify said that nothing plays", async () => {
+  answers.player = { body: paused };
+  await renderApp();
+  await push("Spela");
+  answers.player = { status: 204, body: "" };
+  await wait(300);
+  answers.player = { body: playing };
   await push("Nästa låt");
   await wait(300);
   answers.player = { body: nextTrack };
