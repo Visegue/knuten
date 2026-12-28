@@ -33,7 +33,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - The owner of the app ID needs Premium and can add five other accounts by hand, so Knuten connects at most six. An account is recognised by the `id` in `/me`, and logging in to it again replaces the old login.
 - Every request belongs to one account. Changing the active one only changes which requests are made, so its music goes on.
 - The preferred playback device belongs to the panel. All accounts share it, and it is deleted with the account it was chosen for. Controlling playback also requires Premium.
-- [The device list](https://developer.spotify.com/documentation/web-api/reference/get-a-users-available-devices) can miss devices that the Spotify app shows. Devices with `is_restricted` cannot be controlled, and device IDs can change.
+- [The device list](https://developer.spotify.com/documentation/web-api/reference/get-a-users-available-devices) can miss devices that the Spotify app shows. Devices with `is_restricted` cannot be controlled, and device IDs can change. A phone or tablet is only listed while Spotify is awake on it, so Knuten fetches the list again every 30 seconds while it is shown.
 - The home soundbar (`Speaker`) and a computer (`Computer`) can be controlled from the iPad. The [test report](https://github.com/Visegue/knuten/issues/3#issuecomment-8130123456) lists what was tested, and #12 what remains.
 
 ## The access code

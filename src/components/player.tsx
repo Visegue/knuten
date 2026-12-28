@@ -18,7 +18,7 @@ import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 import { AccountSwitcher } from "./account-switcher";
 import { LargePlayer, type Tab } from "./large-player";
-import { openLink } from "./open-link";
+import { openLink, openSpotifyApp } from "./open-link";
 import {
   Controls,
   LARGEST_TEXT,
@@ -28,7 +28,12 @@ import {
   SpotifyLogo,
   type Press,
 } from "./player-parts";
-import { describeProblem, describeRefusal } from "./player-texts";
+import {
+  describeProblem,
+  describeRefusal,
+  goneKind,
+  isHandheld,
+} from "./player-texts";
 import { TextButton } from "./text-button";
 import { useIdleTimer } from "./use-idle-timer";
 
@@ -114,6 +119,30 @@ function Contents({
   }
 }
 
+/** Wakes Spotify when it is this phone or tablet that is missing. */
+function OpenHere() {
+  const [isMissing, setIsMissing] = useState(false);
+  if (isMissing) {
+    return (
+      <Text
+        accessibilityRole="alert"
+        maxFontSizeMultiplier={LARGEST_TEXT}
+        style={styles.noticeText}
+      >
+        Spotify-appen är inte installerad på den här enheten.
+      </Text>
+    );
+  }
+  return (
+    <TextButton
+      isOnDark
+      label="Öppna Spotify här"
+      maxFontSizeMultiplier={LARGEST_TEXT}
+      onPress={async () => setIsMissing(!(await openSpotifyApp()))}
+    />
+  );
+}
+
 /** Follows and controls the music for as long as it is shown. */
 function OpenPlayer({
   size,
@@ -128,6 +157,7 @@ function OpenPlayer({
 }) {
   const { isTablet } = useLayout();
   const isLarge = size === "large";
+  const { preferredDevice } = useSpotify();
   const { press, dismiss, ...view } = usePlayback();
   const { state, refusal, unplaced } = view;
   const [chosenTab, setTab] = useState<Tab>("playlists");
@@ -160,8 +190,9 @@ function OpenPlayer({
         maxFontSizeMultiplier={LARGEST_TEXT}
         style={styles.noticeText}
       >
-        {describeRefusal(problem, current?.name ?? null)}
+        {describeRefusal(problem, current?.name ?? null, preferredDevice)}
       </Text>
+      {isHandheld(goneKind(problem, preferredDevice)) && <OpenHere />}
       {needsDevice(problem.problem) && !(isLarge && tab === "devices") && (
         <TextButton
           isOnDark

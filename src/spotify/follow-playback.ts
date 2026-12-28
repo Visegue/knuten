@@ -475,7 +475,11 @@ export function createFollower(
       failures = 0;
       void read();
     },
-    /** Forgets the music, so that nothing outdated is shown at the next start. */
+    /**
+     * Forgets the music, so that nothing outdated is shown at the next start.
+     * A playlist goes on waiting, since the way to its device can be to open
+     * Spotify there.
+     */
     stop() {
       run += 1;
       latest?.abort();
@@ -489,7 +493,7 @@ export function createFollower(
       expected = {};
       sent = null;
       isSettling = false;
-      view = loading;
+      view = { ...loading, unplaced: view.unplaced };
       show(view);
     },
     /** Gives up a playlist that waits for a playback device. */

@@ -189,6 +189,71 @@ describe("the playback devices", () => {
     expect(asked("/devices")).toBe(4);
   });
 
+  it("are fetched again every half minute while they are shown", async () => {
+    const changeAppState = fakeAppState();
+    await renderApp();
+    answers.devices = { body: { devices: [kitchen] } };
+    await wait(29_999);
+    expect(asked("/devices")).toBe(1);
+    await wait(1);
+    expect(asked("/devices")).toBe(2);
+    expect(screen.queryByText("Vardagsrummet")).toBeNull();
+
+    // One failure does not take them away.
+    answers.devices = { status: 502, body: "" };
+    await wait(30_000);
+    expect(row("Köket")).toBeSelected();
+    expect(screen.queryByText("Spotify har problem just nu.")).toBeNull();
+    answers.devices = { body: { devices: [kitchen, livingRoom] } };
+    await wait(30_000);
+    expect(row("Vardagsrummet")).toBeTruthy();
+    expect(asked("/devices")).toBe(4);
+
+    await changeAppState("background");
+    await wait(60_000);
+    expect(asked("/devices")).toBe(4);
+  });
+
+  it("are not fetched again while the playlists are shown", async () => {
+    await renderApp();
+    await press("Spellistor");
+    await wait(60_000);
+    expect(asked("/devices")).toBe(1);
+  });
+
+  it.each([
+    ["Tablet", /Öppna Spotify på den, eller välj en annan/, true],
+    ["Smartphone", /Öppna Spotify på den, eller/, true],
+    ["Computer", /Öppna Spotify på den, eller/, false],
+    ["Speaker", /Kontrollera att den är på, eller/, false],
+  ])("say how a %s can be found again", async (type, advice, canOpen) => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
+    openURL.mockClear();
+    const device = { ...livingRoom, type };
+    answers.devices = { body: { devices: [kitchen, device] } };
+    answers.move = refuse(404);
+    await renderApp();
+    await choose("Vardagsrummet");
+    expect(screen.getByText(advice)).toBeTruthy();
+    expect(screen.queryAllByText("Öppna Spotify här")).toHaveLength(
+      canOpen ? 1 : 0,
+    );
+  });
+
+  it("open Spotify here for a tablet, or tell that it is missing", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
+    const device = { ...livingRoom, type: "Tablet" };
+    answers.devices = { body: { devices: [kitchen, device] } };
+    answers.move = refuse(404);
+    await renderApp();
+    await choose("Vardagsrummet");
+    await press("Öppna Spotify här");
+    expect(openURL).toHaveBeenLastCalledWith("spotify:");
+    openURL.mockRejectedValue(new Error("no app"));
+    await press("Öppna Spotify här");
+    expect(screen.getByText(/inte installerad/)).toBeTruthy();
+  });
+
   it("explain how to be found when there are none", async () => {
     answers.devices = { body: { devices: [] } };
     await renderApp();

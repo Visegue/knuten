@@ -360,6 +360,25 @@ const scenes = [
     shows: "Bo behöver logga in igen",
   },
   {
+    name: "player-tablet-asleep",
+    spotify: large,
+    answers: {
+      [player]: { status: 204 },
+      [`${player}/devices`]: {
+        json: {
+          devices: [
+            { id: "tablet", name: "Surfplattan", type: "Tablet" },
+            { ...kitchen, is_active: false },
+          ],
+        },
+      },
+      [`${player}/play`]: { status: 404, json: {} },
+    },
+    press: "Enheter",
+    pressLabel: "Surfplattan. Surfplatta",
+    shows: "Surfplattan är inte tillgänglig",
+  },
+  {
     name: "player-playlist-gone",
     spotify: large,
     pressLabel: "Fredagsmys. Ada",

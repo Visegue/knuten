@@ -296,6 +296,22 @@ describe("a playlist", () => {
     expect(row("Köket")).toBeEnabled();
   });
 
+  it("still waits after a visit to Spotify, which can wake a device", async () => {
+    const changeAppState = fakeAppState();
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: [] } };
+    await renderApp();
+    await choose("Regnigt");
+    await changeAppState("background");
+    answers.devices = { body: { devices: inactive } };
+    answers.play = nothing;
+    await changeAppState("active");
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    await choose("Köket");
+    expect(starts().at(-1)).toEqual(["spotify:playlist:regn", "koket"]);
+  });
+
   it("stops waiting for a device when nobody is there", async () => {
     answers.player = nothing;
     answers.play = refuse(404);
