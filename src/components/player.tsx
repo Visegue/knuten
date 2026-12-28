@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -118,17 +118,21 @@ function OpenPlayer({
   account: ConnectedAccount;
 }) {
   const { isTablet } = useLayout();
+  const isLarge = size === "large";
   const { press, dismiss, ...view } = usePlayback();
   const { state, refusal, unplaced } = view;
   const [chosenTab, setTab] = useState<Tab>("playlists");
   // A playlist without a playback device needs one first.
   const tab = unplaced ? "devices" : chosenTab;
+  useEffect(() => {
+    // Nobody waits for the choice any more.
+    if (!isLarge && unplaced) dismiss();
+  }, [isLarge, unplaced, dismiss]);
   const openTab = (next: Tab) => {
     if (next === tab) return;
     dismiss();
     setTab(next);
   };
-  const isLarge = size === "large";
   const playback = state.status === "playback" ? state.playback : null;
   const current = playback?.device ?? null;
   const problem =

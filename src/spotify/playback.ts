@@ -118,11 +118,7 @@ function commandError(
   if (status === 401) return new SpotifyError("expired");
   // The device was there when the list was fetched.
   if (status === 404 && "device" in command && command.device) {
-    const isPlaylistGone =
-      command.type === "playlist" && reason !== "NO_ACTIVE_DEVICE";
-    return new SpotifyError(isPlaylistGone ? "refused" : "device-gone", {
-      status,
-    });
+    return new SpotifyError("device-gone", { status });
   }
   if (status !== 403 && status !== 404) {
     return errorFrom({ status, body, ...answer });

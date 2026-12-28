@@ -1,8 +1,10 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 
+import { LARGE_TIME } from "@/components/player";
 import { errorLog } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
+import { IDLE_INTERVAL } from "@/spotify/follow-playback";
 import { parsePlaylists } from "@/spotify/playlists";
 import {
   button,
@@ -18,6 +20,7 @@ import {
   connected,
   fakeSpotify,
   flush,
+  holdBack,
   kitchen,
   livingRoom,
   playing,
@@ -231,6 +234,101 @@ describe("a playlist", () => {
     expect(starts().at(-1)).toEqual(["spotify:playlist:regn", "koket"]);
     // Back to the playlists.
     expect(row("Regnigt")).toBeTruthy();
+  });
+
+  it("asks for another device when the chosen one has gone", async () => {
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    answers.devices = { body: { devices: [inactive[1]] } };
+    await choose("Köket");
+    expect(screen.getByText(/^Köket är inte tillgänglig/)).toBeTruthy();
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    expect(screen.queryByText("Köket")).toBeNull();
+    // This one is there, so it can also be the playlist.
+    await choose("Vardagsrummet");
+    expect(screen.getByText(/^Regnigt gick inte att starta/)).toBeTruthy();
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+  });
+
+  it("asks for a device when the preferred one goes", async () => {
+    await start({ preferredDevice });
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: inactive } };
+    const spy = jest.mocked(globalThis.fetch);
+    const answer = spy.getMockImplementation()!;
+    spy.mockImplementation((input, init) => {
+      if (String(input).includes("device_id=")) {
+        answers.devices = { body: { devices: [inactive[0]] } };
+      }
+      return answer(input, init);
+    });
+    await renderApp();
+    await choose("Regnigt");
+    expect(screen.getByText("Välj var Regnigt ska spelas.")).toBeTruthy();
+    expect(row("Köket")).toBeEnabled();
+  });
+
+  it("stops waiting for a device when nobody is there", async () => {
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    await wait(LARGE_TIME);
+    await push("Större spelare");
+    expect(row("Regnigt")).toBeTruthy();
+    expect(screen.queryByText("Välj var Regnigt ska spelas.")).toBeNull();
+  });
+
+  it("stops waiting for a device when other music starts", async () => {
+    answers.player = nothing;
+    answers.play = refuse(404);
+    answers.devices = { body: { devices: inactive } };
+    await renderApp();
+    await choose("Regnigt");
+    answers.player = { body: playing };
+    await wait(IDLE_INTERVAL);
+    expect(screen.queryByText("Välj var Regnigt ska spelas.")).toBeNull();
+  });
+
+  it("starts although the one before it failed", async () => {
+    answers.play = refuse(403);
+    await renderApp();
+    const release = holdBack("/play");
+    await choose("Regnigt");
+    await choose("Fredagsmys");
+    answers.play = nothing;
+    await release();
+    await release();
+    expect(starts().map(([uri]) => uri)).toEqual([
+      "spotify:playlist:regn",
+      "spotify:playlist:fredag",
+    ]);
+    expect(row("Fredagsmys")).toBeSelected();
+    expect(screen.queryByText(/gick inte att starta/)).toBeNull();
+  });
+
+  it("shows the track after a skip, not the first one", async () => {
+    const track = (name: string) => ({
+      body: {
+        ...playing,
+        progress_ms: 0,
+        item: { ...playing.item, name },
+        context: { uri: "spotify:playlist:regn" },
+      },
+    });
+    await renderApp();
+    await choose("Regnigt");
+    await push("Nästa låt");
+    answers.player = track("Första");
+    await wait(300);
+    answers.player = track("Andra");
+    await wait(700);
+    expect(screen.getByText("Andra")).toBeTruthy();
   });
 
   it("can be given up instead", async () => {

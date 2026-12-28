@@ -202,6 +202,8 @@ export function createFollower(
       if (signal.aborted) return;
       failures = 0;
       known = playback;
+      // Choosing a device should move this music, not replace it.
+      if (playback?.isPlaying && view.unplaced) update({ unplaced: null });
       const nextDelay = SETTLING[attempt];
       const isDone = nextDelay === undefined || hasCaughtUp(playback);
       if (isDone) update({ state: stateOf(playback) });
@@ -291,7 +293,11 @@ export function createFollower(
         canBeDone && wanted.isPlaying === (known?.isPlaying ?? false);
       if (isDone) return;
       explain({ problem, command });
-      if (command.type === "playlist" && needsDevice(problem)) {
+      // With a chosen device, that can be the reason too.
+      const canMove =
+        command.type === "playlist" &&
+        (needsDevice(problem) || (command.device && problem === "refused"));
+      if (canMove) {
         update({ unplaced: command });
       }
     };
@@ -304,6 +310,19 @@ export function createFollower(
     });
   };
 
+  /** A playlist that fails does not stop another that replaced it. */
+  const trySending = async (command: Command) => {
+    try {
+      await sendCommand(command);
+    } catch (caught) {
+      const isReplaced =
+        command.type === "playlist" &&
+        waiting.some(({ type }) => type === "playlist");
+      if (!isReplaced) throw caught;
+      reportError(caught, { area: "player", step: "control-playback" });
+    }
+  };
+
   const sendAll = async () => {
     if (isSending) return;
     isSending = true;
@@ -313,7 +332,7 @@ export function createFollower(
       while ((next = waiting.shift())) {
         // Spotify does not promise to keep the order of commands sent together.
         // oxlint-disable-next-line no-await-in-loop
-        if (next.type !== sent) await sendCommand(next);
+        if (next.type !== sent) await trySending(next);
         if (run !== current) return;
         if (isToggle(next)) sent = next.type;
         // Skipping can start the music, and so can Spotify when it moves.
@@ -400,7 +419,8 @@ export function createFollower(
           isPlaying: undefined,
           context: undefined,
           otherThan: playback ?? undefined,
-          skips: (expected.skips ?? 0) + 1,
+          // A playlist that has not started yet is a step on the way too.
+          skips: (expected.skips ?? (expected.context ? 1 : 0)) + 1,
         };
       }
       update({
