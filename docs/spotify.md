@@ -51,6 +51,11 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - The state can be outdated for a moment after a command. Knuten shows what the command should lead to and asks again after 0.3, 1 and 2.5 seconds until the answer agrees. This delay is our guess. After a refused command it asks at once and again 1.5 seconds later.
 - `actions.disallows` lists what is not possible right now. We read `true` as not allowed, which the documentation does not spell out.
 
+## Playlists
+
+- [`/me/playlists`](https://developer.spotify.com/documentation/web-api/reference/get-a-list-of-current-users-playlists) gives the ones the account has made or saved. Knuten asks for 20 at a time and shows one page at a time, since more than 20 may not be shown together. Collaborative playlists need the scope `playlist-read-collaborative`, which only logins made from this version have.
+- Playing with a `context_uri` starts the playlist where the account plays. Spotify answers `404` both when no device is active and when the playlist is gone. Knuten then looks for an active device to tell which it was, and never moves music that plays.
+
 ## Showing content
 
 From the [design guidelines](https://developer.spotify.com/documentation/design) and the [policy](https://developer.spotify.com/policy). This is our reading, not legal advice.

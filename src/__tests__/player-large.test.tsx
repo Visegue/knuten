@@ -11,7 +11,7 @@ import {
   paused,
   push,
   refuse,
-  renderApp,
+  renderApp as renderPlayer,
   wait,
 } from "@/test-support/player-app";
 import {
@@ -53,6 +53,12 @@ const touch = () =>
   fireEvent(screen.getByTestId("player"), "startShouldSetResponderCapture");
 const isLarge = () => screen.queryByLabelText("Mindre spelare") !== null;
 
+/** Opens the devices too, if the player is large. */
+const renderApp = async () => {
+  await renderPlayer();
+  if (isLarge()) await push("Enheter");
+};
+
 const start = (changes: object = {}) =>
   writeSpotify(
     JSON.stringify({ ...connected, playerSize: "large", ...changes }),
@@ -77,6 +83,7 @@ describe("the size", () => {
     expect(asked("/devices")).toBe(0);
     await push("Större spelare");
     expect(isLarge()).toBe(true);
+    expect(screen.getByText("Fredagsmys")).toBeTruthy();
     expect((await saved()).playerSize).toBe("large");
     // The music is still known.
     expect(asked("/player")).toBe(1);
@@ -232,6 +239,19 @@ describe("the playback devices", () => {
     expect(commands()).toEqual(["PUT play"]);
     expect(lastUrl().searchParams.get("device_id")).toBe("koket");
     expect(row("Köket")).toBeDisabled();
+  });
+
+  it("can be woken up when Spotify contradicts itself", async () => {
+    await start({
+      preferredDevice: { ...preferredDevice, name: "Borta", id: "x" },
+    });
+    answers.player = { body: paused };
+    answers.play = refuse(404, "NO_ACTIVE_DEVICE");
+    answers.devices = { body: { devices: [kitchen] } };
+    await renderApp();
+    expect(row("Köket")).toBeDisabled();
+    await push("Spela");
+    expect(row("Köket")).toBeEnabled();
   });
 
   it("start the music when it does not play anywhere", async () => {
@@ -403,6 +423,13 @@ describe("the volume", () => {
       ).toBeTruthy();
     },
   );
+
+  it("tells when the device has gone", async () => {
+    answers.volume = refuse(404);
+    await renderApp();
+    await push("Sänk volymen");
+    expect(screen.getByText(/^Köket är inte tillgänglig/)).toBeTruthy();
+  });
 
   it("stops at the ends", async () => {
     const device = { ...kitchen, volume_percent: 100 };

@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { PlaybackDevice } from "@/spotify/devices";
-import type { PlaybackState, Refusal } from "@/spotify/follow-playback";
-import { colors, fonts, spacing } from "@/theme/theme";
+import type { PlayerView } from "@/spotify/follow-playback";
+import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 import { DeviceList } from "./device-list";
 import { LARGEST_TEXT, PlayerButton, type Press } from "./player-parts";
+import { PlaylistList } from "./playlist-list";
 
 const VOLUME_STEP = 10;
 
@@ -52,25 +53,62 @@ function Volume({ device, press }: { device: PlaybackDevice; press: Press }) {
   );
 }
 
-/** The music beside the playback devices, or above them on a phone. */
+/** What the large player shows beside the music. */
+export type Tab = "playlists" | "devices";
+const tabs: { id: Tab; label: string }[] = [
+  { id: "playlists", label: "Spellistor" },
+  { id: "devices", label: "Enheter" },
+];
+
+function Tabs({ tab, open }: { tab: Tab; open: (tab: Tab) => void }) {
+  return (
+    <View accessibilityRole="tablist" style={styles.tabs}>
+      {tabs.map(({ id, label }) => (
+        <Pressable
+          key={id}
+          accessibilityRole="tab"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: id === tab }}
+          aria-selected={id === tab}
+          onPress={() => open(id)}
+          style={[styles.tab, id === tab && styles.tabSelected]}
+        >
+          <Text
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            style={[styles.tabText, id === tab && styles.tabTextSelected]}
+          >
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** The music beside one of the lists, or above it on a phone. */
 export function LargePlayer({
-  state,
-  refusal,
+  view,
   press,
+  dismiss,
+  tab,
+  openTab,
   contents,
   notice,
   controls,
   sizeButtons,
 }: {
-  state: PlaybackState;
-  refusal: Refusal | null;
+  view: PlayerView;
   press: Press;
+  dismiss: () => void;
+  tab: Tab;
+  openTab: (tab: Tab) => void;
   contents: ReactNode;
   notice: ReactNode;
   controls: ReactNode;
   sizeButtons: ReactNode;
 }) {
   const { isTablet } = useLayout();
+  const { state } = view;
   const device = state.status === "playback" ? state.playback.device : null;
   const music = (
     <>
@@ -80,7 +118,13 @@ export function LargePlayer({
       {device?.isControllable && <Volume device={device} press={press} />}
     </>
   );
-  const devices = <DeviceList state={state} refusal={refusal} press={press} />;
+  const tabButtons = <Tabs tab={tab} open={openTab} />;
+  const list =
+    tab === "devices" ? (
+      <DeviceList view={view} press={press} dismiss={dismiss} />
+    ) : (
+      <PlaylistList view={view} press={press} />
+    );
 
   if (!isTablet) {
     return (
@@ -88,7 +132,8 @@ export function LargePlayer({
         {sizeButtons}
         <ScrollView contentContainerStyle={styles.stacked}>
           {music}
-          {devices}
+          {tabButtons}
+          {list}
         </ScrollView>
       </>
     );
@@ -99,9 +144,16 @@ export function LargePlayer({
         {music}
       </ScrollView>
       <View style={styles.devices}>
-        {sizeButtons}
-        <ScrollView contentContainerStyle={styles.stacked}>
-          {devices}
+        <View style={styles.top}>
+          {tabButtons}
+          {sizeButtons}
+        </View>
+        <ScrollView
+          // Another list starts from the top.
+          key={tab}
+          contentContainerStyle={styles.stacked}
+        >
+          {list}
         </ScrollView>
       </View>
     </View>
@@ -113,6 +165,28 @@ const styles = StyleSheet.create({
   music: { flex: 1 },
   devices: { flex: 1 },
   stacked: { gap: spacing.md, paddingVertical: spacing.sm },
+  top: {
+    alignItems: "center",
+    columnGap: spacing.sm,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  tabs: { columnGap: spacing.sm, flexDirection: "row" },
+  tab: {
+    borderBottomColor: "transparent",
+    borderBottomWidth: 3,
+    justifyContent: "center",
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+  },
+  tabSelected: { borderBottomColor: colors.onColor },
+  tabText: {
+    color: colors.onPlayerMuted,
+    fontFamily: fonts.medium,
+    fontSize: 18,
+  },
+  tabTextSelected: { color: colors.onColor, fontFamily: fonts.bold },
   // What it holds grows to fill a row.
   contents: { flexDirection: "row" },
   volume: {

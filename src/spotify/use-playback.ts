@@ -16,5 +16,5 @@ export function usePlayback() {
   );
   useWhileShown(follower);
 
-  return { ...view, press: follower.press };
+  return { ...view, press: follower.press, dismiss: follower.dismiss };
 }

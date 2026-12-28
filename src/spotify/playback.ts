@@ -1,3 +1,4 @@
+import { chooseArtwork } from "./artwork";
 import { parseDevice, type PlaybackDevice } from "./devices";
 import { asFields, asList, asText } from "./fields";
 import {
@@ -26,6 +27,8 @@ export type Playback = {
   canToggle: boolean;
   canSkipNext: boolean;
   canSkipPrevious: boolean;
+  /** The playlist or album it comes from, as Spotify names it. */
+  context: string | null;
   /** How much has been played, in milliseconds. */
   position: number | null;
   /** How much is left, in milliseconds. */
@@ -38,27 +41,11 @@ export type Command =
   | { type: "move"; device: PlaybackDevice }
   /** Starts the music on a device when it does not play anywhere. */
   | { type: "start"; device: PlaybackDevice }
+  /** Starts a playlist, where the account plays unless a device is named. */
+  | { type: "playlist"; uri: string; name: string; device?: PlaybackDevice }
   | { type: "volume"; device: PlaybackDevice; percent: number };
 
 export const SPOTIFY_HOME = "https://open.spotify.com/";
-
-/** Sharp enough for the player without downloading the largest picture. */
-const ARTWORK_WIDTH = 200;
-
-function chooseArtwork(...sources: unknown[]): string | null {
-  const images = sources.map(asList).find((list) => list.length > 0) ?? [];
-  const pictures = images
-    .map(({ url, width }) => ({
-      url: asText(url),
-      width: typeof width === "number" ? width : 0,
-    }))
-    .filter(({ url }) => url?.startsWith("https://"))
-    // A new list, so sorting it in place is safe. Hermes lacks toSorted().
-    .sort((a, b) => a.width - b.width);
-  const chosen =
-    pictures.find(({ width }) => width >= ARTWORK_WIDTH) ?? pictures.at(-1);
-  return chosen?.url ?? null;
-}
 
 /** Reads Spotify's answer, or returns null when nothing is playing. */
 export function parsePlayback(body: unknown): Playback | null {
@@ -94,6 +81,7 @@ export function parsePlayback(body: unknown): Playback | null {
       isControllable && disallows[isPlaying ? "pausing" : "resuming"] !== true,
     canSkipNext: isControllable && disallows.skipping_next !== true,
     canSkipPrevious: isControllable && disallows.skipping_prev !== true,
+    context: asText(asFields(answer.context).uri),
     position,
     remaining:
       typeof duration === "number" && position !== null
@@ -124,12 +112,12 @@ const reasons = new Map<unknown, SpotifyProblem>([
 
 function commandError(
   { status, body, ...answer }: SpotifyAnswer,
-  isForDevice: boolean,
+  command: Command,
 ): SpotifyError {
   const { reason } = asFields(body?.error);
   if (status === 401) return new SpotifyError("expired");
   // The device was there when the list was fetched.
-  if (status === 404 && isForDevice) {
+  if (status === 404 && "device" in command && command.device) {
     return new SpotifyError("device-gone", { status });
   }
   if (status !== 403 && status !== 404) {
@@ -160,8 +148,7 @@ export async function requestCommand(
       content,
     );
     if (answer.status >= 300) {
-      const { type } = command;
-      throw commandError(answer, type === "move" || type === "start");
+      throw commandError(answer, command);
     }
   };
   switch (command.type) {
@@ -177,6 +164,13 @@ export async function requestCommand(
     case "start": {
       const query = new URLSearchParams({ device_id: command.device.id ?? "" });
       return send("PUT", `me/player/play?${query}`);
+    }
+    case "playlist": {
+      const { uri, device } = command;
+      const query = device?.id
+        ? `?${new URLSearchParams({ device_id: device.id })}`
+        : "";
+      return send("PUT", `me/player/play${query}`, { context_uri: uri });
     }
     case "volume": {
       const { percent, device } = command;

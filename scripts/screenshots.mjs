@@ -48,6 +48,23 @@ const devices = [
   { id: "laptop", name: "Datorn", type: "Computer", is_restricted: true },
 ];
 
+const playlist = (id, name) => ({
+  uri: `spotify:playlist:${id}`,
+  name,
+  owner: { display_name: "Ada" },
+  images: [{ url: "https://i.scdn.co/image/rain", width: null }],
+  external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
+});
+const playlists = {
+  items: [
+    playlist("friday", "Fredagsmys"),
+    playlist("rain", "Regniga dagar vid havet"),
+    { ...playlist("new", "Ny spellista"), images: null },
+  ],
+  next: "https://api.spotify.com/v1/me/playlists?offset=20",
+  total: 41,
+};
+
 const playing = {
   device: kitchen,
   is_playing: true,
@@ -73,6 +90,7 @@ const usualAnswers = {
   "accounts.spotify.com/api/token": { json: { access_token: "invented" } },
   [player]: { json: playing },
   [`${player}/devices`]: { json: { devices } },
+  "api.spotify.com/v1/me/playlists": { json: playlists },
   "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
@@ -245,11 +263,45 @@ const scenes = [
   },
   {
     name: "player-large",
+    pressLabel: "Enheter",
     spotify: largeWithPreferred,
     shows: "Vardagsrummet",
   },
   {
+    name: "player-playlists",
+    spotify: large,
+    answers: {
+      [player]: {
+        json: { ...playing, context: { uri: "spotify:playlist:friday" } },
+      },
+    },
+    shows: "Fredagsmys",
+  },
+  {
+    name: "player-playlists-none",
+    spotify: large,
+    answers: {
+      [player]: { status: 204 },
+      "api.spotify.com/v1/me/playlists": { json: { items: [], total: 0 } },
+    },
+    shows: "Kontot har inga spellistor",
+  },
+  {
+    name: "player-playlists-needs-device",
+    spotify: large,
+    answers: {
+      [player]: { status: 204 },
+      [`${player}/play`]: { status: 404, json: {} },
+      [`${player}/devices`]: {
+        json: { devices: devices.map((d) => ({ ...d, is_active: false })) },
+      },
+    },
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Välj var Fredagsmys ska spelas",
+  },
+  {
     name: "player-large-nothing",
+    pressLabel: "Enheter",
     spotify: largeWithPreferred,
     answers: {
       [player]: { status: 204 },
@@ -259,6 +311,7 @@ const scenes = [
   },
   {
     name: "player-large-no-devices",
+    pressLabel: "Enheter",
     spotify: large,
     answers: {
       [player]: { status: 204 },
@@ -268,6 +321,7 @@ const scenes = [
   },
   {
     name: "player-large-fixed-volume",
+    pressLabel: "Enheter",
     spotify: large,
     answers: {
       [player]: {

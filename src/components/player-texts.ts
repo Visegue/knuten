@@ -6,9 +6,11 @@ import type { IconName } from "./text-button";
 
 /** Why a command did nothing, or why the music cannot be controlled. */
 export function describeRefusal(
-  { problem, device }: Refusal,
+  { problem, command }: Refusal,
   current: string | null,
 ): string {
+  const device =
+    command && "device" in command ? command.device?.name : undefined;
   switch (problem) {
     case "no-premium":
       return "Kontot behöver Spotify Premium för att styra musiken här.";
@@ -25,7 +27,9 @@ export function describeRefusal(
     case "server-error":
       return "Spotify har problem just nu. Försök igen.";
     default:
-      return "Spotify utförde inte kommandot. Försök igen.";
+      return command?.type === "playlist"
+        ? `${command.name} gick inte att starta. Prova en annan spellista eller enhet.`
+        : "Spotify utförde inte kommandot. Försök igen.";
   }
 }
 

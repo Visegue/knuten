@@ -4,12 +4,17 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCalendar } from "@/calendar/calendar-provider";
 import { findDevice, type PlaybackDevice } from "@/spotify/devices";
-import type { PlaybackState, Refusal } from "@/spotify/follow-playback";
+import { needsDevice, type PlayerView } from "@/spotify/follow-playback";
 import { useSpotify } from "@/spotify/spotify-provider";
-import { useDevices } from "@/spotify/use-devices";
+import { useAnswer } from "@/spotify/use-answer";
 import { colors, fonts, spacing } from "@/theme/theme";
 import { openSpotifyApp } from "./open-link";
-import { LARGEST_TEXT, type Press } from "./player-parts";
+import {
+  Explanation,
+  LARGEST_TEXT,
+  ListActions,
+  type Press,
+} from "./player-parts";
 import { describeKind, describeProblem } from "./player-texts";
 import { TextButton } from "./text-button";
 
@@ -92,31 +97,25 @@ function DeviceRow({
   );
 }
 
-function Explanation({ text, isAlert }: { text: string; isAlert?: boolean }) {
-  return (
-    <Text
-      accessibilityRole={isAlert ? "alert" : undefined}
-      maxFontSizeMultiplier={LARGEST_TEXT}
-      style={styles.explanation}
-    >
-      {text}
-    </Text>
-  );
-}
-
 /** Lists where the music can play, and moves or starts it there. */
 export function DeviceList({
-  state,
-  refusal,
+  view: { state, refusal, unplaced },
   press,
+  dismiss,
 }: {
-  state: PlaybackState;
-  refusal: Refusal | null;
+  view: PlayerView;
   press: Press;
+  /** Gives up what waits for a device. */
+  dismiss: () => void;
 }) {
   const { now } = useCalendar();
-  const { preferredDevice, setPreferredDevice } = useSpotify();
-  const { devices, isLoading, error, refresh } = useDevices();
+  const { preferredDevice, setPreferredDevice, fetchDevices } = useSpotify();
+  const {
+    answer: devices,
+    isLoading,
+    error,
+    refresh,
+  } = useAnswer(fetchDevices, "fetch-devices");
   const [isAppMissing, setIsAppMissing] = useState(false);
   const [isUnsaved, setIsUnsaved] = useState(false);
 
@@ -153,19 +152,27 @@ export function DeviceList({
     const isAvailable = isControllable && id !== null;
     // Spotify can remember paused music on a device that has gone to sleep.
     const isAsleep =
-      isCurrent && (!current.isActive || refusal?.problem === "no-device");
-    const type = playback && !isAsleep ? "move" : "start";
+      isCurrent &&
+      (!current.isActive ||
+        (refusal?.command?.type === "play" && needsDevice(refusal.problem)));
+    const isMove = playback && !isAsleep && !unplaced;
+    const choose = () =>
+      press(
+        unplaced
+          ? { ...unplaced, device }
+          : { type: isMove ? "move" : "start", device },
+      );
     return (
       <DeviceRow
         // Several can lack an ID.
         key={id ?? index}
         device={device}
         status={isCurrent ? activity : null}
-        hint={type === "move" ? "Flyttar musiken hit" : "Startar musiken här"}
+        hint={isMove ? "Flyttar musiken hit" : "Startar musiken här"}
         isPreferred={device === preferred}
         choose={
-          canChoose && isAvailable && (!isCurrent || isAsleep)
-            ? () => press({ type, device })
+          canChoose && isAvailable && (!isCurrent || isAsleep || unplaced)
+            ? choose
             : undefined
         }
         prefer={
@@ -179,21 +186,17 @@ export function DeviceList({
 
   return (
     <View style={styles.list}>
-      <View style={styles.header}>
-        <Text
-          accessibilityRole="header"
-          maxFontSizeMultiplier={LARGEST_TEXT}
-          style={styles.heading}
-        >
-          Uppspelningsenheter
-        </Text>
-        <TextButton
-          isOnDark
-          label="Uppdatera"
-          maxFontSizeMultiplier={LARGEST_TEXT}
-          onPress={refresh}
-        />
-      </View>
+      {unplaced && (
+        <View>
+          <Explanation text={`Välj var ${unplaced.name} ska spelas.`} />
+          <TextButton
+            isOnDark
+            label="Avbryt"
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            onPress={dismiss}
+          />
+        </View>
+      )}
       {isLoading && !devices && <Explanation text="Söker efter enheter…" />}
       {error && (
         <Explanation
@@ -233,11 +236,10 @@ export function DeviceList({
         <Explanation text="Stjärnan markerar den förvalda enheten. Den används när kontot inte spelar någonstans." />
       )}
       <Explanation text="Saknas en enhet? Spotify-appen kan visa fler." />
-      <TextButton
-        isOnDark
+      <ListActions
         label="Öppna Spotify-appen"
-        maxFontSizeMultiplier={LARGEST_TEXT}
-        onPress={() => void openApp()}
+        open={() => void openApp()}
+        refresh={refresh}
       />
       {isAppMissing && (
         <Explanation
@@ -251,14 +253,6 @@ export function DeviceList({
 
 const styles = StyleSheet.create({
   list: { gap: spacing.sm },
-  header: {
-    alignItems: "center",
-    columnGap: spacing.md,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  heading: { color: colors.onColor, fontFamily: fonts.bold, fontSize: 20 },
   row: {
     alignItems: "center",
     borderColor: colors.onPlayerMuted,
@@ -289,10 +283,5 @@ const styles = StyleSheet.create({
     color: colors.onPlayerMuted,
     fontFamily: fonts.regular,
     fontSize: 15,
-  },
-  explanation: {
-    color: colors.onColor,
-    fontFamily: fonts.regular,
-    fontSize: 16,
   },
 });

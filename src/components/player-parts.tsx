@@ -196,7 +196,61 @@ export function Message({
   );
 }
 
+/** Something said about a list in the large player. */
+export function Explanation({
+  text,
+  isAlert = false,
+}: {
+  text: string;
+  isAlert?: boolean;
+}) {
+  return (
+    <Text
+      accessibilityRole={isAlert ? "alert" : undefined}
+      maxFontSizeMultiplier={LARGEST_TEXT}
+      style={styles.subtitle}
+    >
+      {text}
+    </Text>
+  );
+}
+
+/** Ends a list with a way to Spotify and a way to fetch it again. */
+export function ListActions({
+  label,
+  open,
+  refresh,
+}: {
+  label: string;
+  open: () => void;
+  refresh: () => void;
+}) {
+  return (
+    <View style={styles.listActions}>
+      <TextButton
+        isOnDark
+        label={label}
+        maxFontSizeMultiplier={LARGEST_TEXT}
+        onPress={open}
+      />
+      <TextButton
+        isOnDark
+        label="Uppdatera"
+        maxFontSizeMultiplier={LARGEST_TEXT}
+        onPress={refresh}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  listActions: {
+    alignItems: "center",
+    columnGap: spacing.md,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
   controls: {
     alignSelf: "center",
     columnGap: spacing.sm,
