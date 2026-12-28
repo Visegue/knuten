@@ -1,58 +1,14 @@
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import type { PlaybackDevice } from "@/spotify/devices";
 import type { PlayerView } from "@/spotify/follow-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 import { AdjusterScrollView } from "./adjuster";
 import { DeviceList } from "./device-list";
-import { LARGEST_TEXT, PlayerButton, type Press } from "./player-parts";
+import { LARGEST_TEXT, type Press } from "./player-parts";
 import { PlaylistList } from "./playlist-list";
-
-const VOLUME_STEP = 10;
-
-/** Buttons are easier to hit than a slider on a wall, and to use by ear. */
-function Volume({ device, press }: { device: PlaybackDevice; press: Press }) {
-  const { volume, name } = device;
-  if (volume === null) {
-    return (
-      <Text maxFontSizeMultiplier={LARGEST_TEXT} style={styles.muted}>
-        Volymen på {name} går inte att ändra från Knuten.
-      </Text>
-    );
-  }
-  // Steps from what the speaker reports, since it may round to its own steps.
-  const change = (step: number) =>
-    press({
-      type: "volume",
-      device,
-      percent: Math.min(100, Math.max(0, volume + step)),
-    });
-  return (
-    <View style={styles.volume}>
-      <PlayerButton
-        label="Sänk volymen"
-        icon="remove"
-        isEnabled={volume > 0}
-        onPress={() => change(-VOLUME_STEP)}
-      />
-      <Text
-        accessibilityLiveRegion="polite"
-        maxFontSizeMultiplier={LARGEST_TEXT}
-        style={styles.volumeText}
-      >
-        Volym {volume} %
-      </Text>
-      <PlayerButton
-        label="Höj volymen"
-        icon="add"
-        isEnabled={volume < 100}
-        onPress={() => change(VOLUME_STEP)}
-      />
-    </View>
-  );
-}
+import { Volume } from "./volume";
 
 /** What the large player shows beside the music. */
 export type Tab = "playlists" | "devices";
@@ -120,7 +76,9 @@ export function LargePlayer({
       <View style={styles.contents}>{contents}</View>
       {notice}
       {controls}
-      {device?.isControllable && <Volume device={device} press={press} />}
+      {device?.isControllable && (
+        <Volume device={device} refusal={view.refusal} press={press} />
+      )}
       {accounts}
     </>
   );
@@ -205,24 +163,4 @@ const styles = StyleSheet.create({
   tabTextSelected: { color: colors.onColor, fontFamily: fonts.bold },
   // What it holds grows to fill a row.
   contents: { flexDirection: "row" },
-  volume: {
-    alignItems: "center",
-    alignSelf: "center",
-    columnGap: spacing.sm,
-    flexDirection: "row",
-  },
-  volumeText: {
-    color: colors.onColor,
-    fontFamily: fonts.medium,
-    fontSize: 18,
-    fontVariant: ["tabular-nums"],
-    minWidth: 120,
-    textAlign: "center",
-  },
-  muted: {
-    color: colors.onPlayerMuted,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    textAlign: "center",
-  },
 });

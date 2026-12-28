@@ -196,8 +196,6 @@ export function createFollower(
   let sent: Command["type"] | null = null;
   /** Whether Spotify has accepted a command that may not show yet. */
   let isSettling = false;
-  /** The last playlist that Spotify accepted without starting it. */
-  let late: PlaylistCommand | null = null;
   /** Counts starts, so that a command from before a stop changes nothing. */
   let run = 0;
 
@@ -297,12 +295,7 @@ export function createFollower(
       isSettling = false;
       // It can still be on its way.
       delay = isWaiting ? PLAYING_INTERVAL : nextUpdate(playback);
-      const hasStarted = late?.uri === playback?.context && playback?.isPlaying;
-      if (late && hasStarted && view.refusal?.command === late) {
-        update({ refusal: null });
-      }
       if (isWaiting && playlist) {
-        late = playlist;
         const error = new SpotifyError("refused");
         reportError(error, { area: "player", step: "control-playback" });
         explain({ problem: error.problem, command: playlist });
