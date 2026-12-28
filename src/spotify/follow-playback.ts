@@ -75,8 +75,12 @@ const isReplacedBy = (command: Command, other: Command) =>
 
 /** Speakers round the volume to steps of their own. */
 const VOLUME_MARGIN = 4;
-/** Spotify's own count can be a little behind, in milliseconds. */
-const POSITION_MARGIN = 3000;
+/**
+ * Spotify's own count can be behind after going to another place, but hardly
+ * ahead. In milliseconds.
+ */
+const MOST_BEHIND = 3000;
+const MOST_AHEAD = 500;
 
 type Expected = {
   isPlaying?: boolean | undefined;
@@ -214,11 +218,12 @@ export function createFollower(
       if (actual === volumeBefore && actual !== volume) return false;
     }
     if (context !== undefined && context !== playback.context) return false;
-    // Another track has already taken over from it.
-    if (sought && !otherThan && sought.link === playback.link) {
+    // Without a skip before it, another track has already taken over.
+    if (sought && (otherThan || sought.link === playback.link)) {
       const actual = positionAt(playback, Date.now()) ?? 0;
       const wanted = positionAt(sought, Date.now()) ?? 0;
-      if (Math.abs(actual - wanted) > POSITION_MARGIN) return false;
+      if (actual < wanted - MOST_BEHIND) return false;
+      if (actual > wanted + MOST_AHEAD) return false;
     }
     if (!otherThan) return true;
     return (
@@ -462,6 +467,7 @@ export function createFollower(
           context: uri,
           device: device?.id ?? undefined,
           otherThan: beforeSkip(),
+          earliest: expected.earliest,
           // A skip before it can show another track on the way.
           skips: expected.skips && expected.skips + 1,
         };

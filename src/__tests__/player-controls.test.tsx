@@ -166,6 +166,18 @@ describe("the back button", () => {
     },
   );
 
+  it("is not fooled by an answer from just before it", async () => {
+    answers.player = at(3300);
+    await renderApp();
+    await push("Bakåt");
+    // Spotify is a little behind, and has not gone back yet.
+    answers.player = at(2900);
+    await wait(300);
+    await wait(400);
+    await push("Bakåt");
+    expect(commands()).toEqual(["PUT seek", "POST previous"]);
+  });
+
   it("leads back to the first track right after a skip from it", async () => {
     answers.player = at(60_000, {
       actions: { disallows: { skipping_prev: true } },

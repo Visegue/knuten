@@ -9,6 +9,7 @@ import { parsePlaylists } from "@/spotify/playlists";
 import {
   button,
   commands,
+  nextTrack,
   paused,
   push,
   refuse,
@@ -195,6 +196,21 @@ describe("a playlist", () => {
     await wait(700);
     expect(screen.getByText("Sol i maj")).toBeTruthy();
     expect(row("Fredagsmys")).toBeSelected();
+  });
+
+  it("is waited for when it is chosen twice after going back", async () => {
+    const context = { uri: "spotify:playlist:fredag" };
+    answers.player = { body: { ...playing, context } };
+    await renderApp();
+    await push("Bakåt");
+    await choose("Fredagsmys");
+    await choose("Fredagsmys");
+    // Only the first command shows yet.
+    answers.player = { body: { ...playing, context, progress_ms: 300 } };
+    await wait(300);
+    answers.player = { body: { ...nextTrack, context } };
+    await wait(700);
+    expect(screen.getByText("Sol i maj")).toBeTruthy();
   });
 
   it("starts over when somebody goes back at once", async () => {
