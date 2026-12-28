@@ -290,7 +290,7 @@ describe("links", () => {
 
   it.each([
     [() => new Response("", { status: 404 }), "denied"],
-    [() => new Response("", { status: 503 }), "unreachable"],
+    [() => new Response("", { status: 503 }), "server-error"],
     [() => new Response("<html></html>"), "not-a-calendar"],
     [
       () => {

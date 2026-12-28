@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import { reporting } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { createQueue } from "@/settings/in-order";
 import { requestPlayback, type Playback } from "./playback";
@@ -60,8 +61,13 @@ type SpotifyState = {
 const SpotifyContext = createContext<SpotifyState | null>(null);
 
 async function load(): Promise<Connection> {
-  const saved = await readSpotify();
-  return saved ? (JSON.parse(saved) as Connection) : notConnected;
+  const saved = await reporting(
+    { area: "storage", step: "read-spotify" },
+    readSpotify,
+  );
+  return reporting({ area: "settings", step: "read-spotify" }, async () =>
+    saved ? (JSON.parse(saved) as Connection) : notConnected,
+  );
 }
 
 /** An access token this close to its end is replaced before it is used. */
@@ -87,7 +93,9 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
   const save = (change: (current: Connection) => Connection) =>
     inOrder(async () => {
       const next = change(await read());
-      await writeSpotify(JSON.stringify(next));
+      await reporting({ area: "storage", step: "write-spotify" }, () =>
+        writeSpotify(JSON.stringify(next)),
+      );
       // A change that was already under way may have written an older token.
       const isOlder =
         next.account?.loggedInAt === unsaved?.loggedInAt &&
@@ -115,7 +123,7 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     ask: () => Promise<Result>,
   ): Promise<Result> => {
     if (limit?.appId === appId && limit.retryAt.getTime() > Date.now()) {
-      throw new SpotifyError("busy", limit.retryAt);
+      throw new SpotifyError("busy", { retryAt: limit.retryAt });
     }
     try {
       return await ask();
@@ -212,20 +220,24 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
         ),
       );
     },
-    connect: async (input?: string) => {
-      const removalsBefore = removals;
-      const appId = normalizeAppId(input ?? (await read()).appId ?? "");
-      const account = await withinLimit(appId, () => logIn(appId));
-      await save((current) => {
-        if (removals !== removalsBefore) throw new SpotifyError("interrupted");
-        return { ...current, appId, account };
-      });
-    },
-    checkLogin: async () => {
-      const { appId, account } = await read();
-      if (!appId || !account) return;
-      await withinLimit(appId, () => renew(appId, account));
-    },
+    connect: (input?: string) =>
+      reporting({ area: "spotify-login", step: "connect" }, async () => {
+        const removalsBefore = removals;
+        const appId = normalizeAppId(input ?? (await read()).appId ?? "");
+        const account = await withinLimit(appId, () => logIn(appId));
+        await save((current) => {
+          if (removals !== removalsBefore) {
+            throw new SpotifyError("interrupted");
+          }
+          return { ...current, appId, account };
+        });
+      }),
+    checkLogin: () =>
+      reporting({ area: "spotify-login", step: "check-login" }, async () => {
+        const { appId, account } = await read();
+        if (!appId || !account) return;
+        await withinLimit(appId, () => renew(appId, account));
+      }),
     disconnect: async () => {
       removals += 1;
       await save((current) => ({ ...current, account: null }));
@@ -250,7 +262,7 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
         show(await load());
       } catch {
         // The calendar must work anyway. Changes also read first, so an
-        // unreadable connection is reported then and never overwritten.
+        // unreadable connection is shown then and never overwritten.
       }
     };
     void showSaved();

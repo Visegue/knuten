@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { keepSavedCalendars } from "@/calendar/saved-calendar";
+import { reporting } from "@/diagnostics/report-error";
 import { readSettings, writeSettings } from "./device-storage";
 import { createQueue } from "./in-order";
 import { emptySettings, type Settings } from "./settings";
@@ -25,13 +26,18 @@ type SettingsState = {
 const SettingsContext = createContext<SettingsState | null>(null);
 
 const removeUnusedCopies = (settings: Settings) =>
-  keepSavedCalendars(settings.calendars.map(({ id }) => id)).catch(
-    () => undefined,
-  );
+  reporting({ area: "storage", step: "delete-calendars" }, () =>
+    keepSavedCalendars(settings.calendars.map(({ id }) => id)),
+  ).catch(() => undefined);
 
 async function loadSettings(): Promise<Settings> {
-  const saved = await readSettings();
-  return saved ? (JSON.parse(saved) as Settings) : emptySettings;
+  const saved = await reporting(
+    { area: "storage", step: "read-settings" },
+    readSettings,
+  );
+  return reporting({ area: "settings", step: "read-settings" }, async () =>
+    saved ? (JSON.parse(saved) as Settings) : emptySettings,
+  );
 }
 
 type Props = { children: ReactNode; onLoadError: ReactNode };
@@ -59,12 +65,16 @@ export function SettingsProvider({ children, onLoadError }: Props) {
 
   const save = useCallback(
     (change: (current: Settings) => Settings) =>
-      inOrder(async () => {
-        const next = change(await loadSettings());
-        await writeSettings(JSON.stringify(next));
-        setSettings(next);
-        await removeUnusedCopies(next);
-      }),
+      reporting({ area: "settings", step: "save-settings" }, () =>
+        inOrder(async () => {
+          const next = change(await loadSettings());
+          await reporting({ area: "storage", step: "write-settings" }, () =>
+            writeSettings(JSON.stringify(next)),
+          );
+          setSettings(next);
+          await removeUnusedCopies(next);
+        }),
+      ),
     [inOrder],
   );
 

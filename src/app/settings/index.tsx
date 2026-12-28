@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -111,6 +112,15 @@ export default function SettingsScreen() {
           />
         )}
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Felsökning"
+        onPress={() => router.push("/settings/troubleshooting")}
+        style={[styles.row, styles.troubleshooting]}
+      >
+        <Ionicons name="bug-outline" size={22} color={colors.ink} />
+        <Text style={styles.rowTitle}>Felsökning</Text>
+      </Pressable>
     </SettingsPage>
   );
 }
@@ -139,6 +149,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minHeight: touchTarget + spacing.sm,
   },
+  troubleshooting: { borderTopColor: colors.border, borderTopWidth: 1 },
   dot: { borderRadius: 10, height: 20, width: 20 },
   rowTitle: {
     color: colors.ink,

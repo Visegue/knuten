@@ -92,6 +92,8 @@ export async function requestPlayback(
   if (answer.status === 401) throw new SpotifyError("expired");
   if (answer.status === 403) throw new SpotifyError("not-listed");
   if (answer.status !== 200) throw errorFrom(answer);
-  if (!answer.body) throw new SpotifyError("failed");
+  if (!answer.body) {
+    throw new SpotifyError("failed", { status: answer.status });
+  }
   return parsePlayback(answer.body);
 }

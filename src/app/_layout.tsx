@@ -4,20 +4,30 @@ import {
   FamiljenGrotesk_700Bold,
   useFonts,
 } from "@expo-google-fonts/familjen-grotesk";
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { Platform, StyleSheet, Text } from "react-native";
+import { Platform } from "react-native";
 
 import { FamilyCalendar } from "@/calendar/family-calendar";
+import { CrashScreen } from "@/components/crash-screen";
 import { KeepScreenAwake } from "@/components/keep-screen-awake";
+import { SettingsUnreadable } from "@/components/settings-unreadable";
+import { catchUncaughtErrors } from "@/diagnostics/catch-uncaught";
+import { reportError, setCurrentPage } from "@/diagnostics/report-error";
 import { SettingsProvider } from "@/settings/settings-provider";
 import { SpotifyProvider } from "@/spotify/spotify-provider";
-import { colors, fonts, spacing } from "@/theme/theme";
+import { colors } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 
+catchUncaughtErrors();
 void SplashScreen.preventAutoHideAsync();
+
+/** Replaces a page that crashes. The others still work. */
+export const unstable_settings = { screenErrorBoundary: CrashScreen };
+/** Replaces everything if a part that all pages share crashes. */
+export { CrashScreen as ErrorBoundary };
 
 export default function RootLayout() {
   const { isTablet } = useLayout();
@@ -27,6 +37,12 @@ export default function RootLayout() {
     FamiljenGrotesk_700Bold,
   });
   const isReady = fontsLoaded || fontError !== null;
+  const segments = useSegments();
+
+  useEffect(() => setCurrentPage(segments), [segments]);
+  useEffect(() => {
+    if (fontError) reportError(fontError, { area: "app", step: "load-fonts" });
+  }, [fontError]);
 
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync();
@@ -35,14 +51,7 @@ export default function RootLayout() {
   if (!isReady) return null;
 
   return (
-    <SettingsProvider
-      onLoadError={
-        <Text style={styles.error}>
-          Inställningarna gick inte att läsa. Lås upp enheten och starta om
-          appen.
-        </Text>
-      }
-    >
+    <SettingsProvider onLoadError={<SettingsUnreadable />}>
       <FamilyCalendar>
         {isTablet && Platform.OS !== "web" && <KeepScreenAwake />}
         <StatusBar style="dark" />
@@ -58,14 +67,3 @@ export default function RootLayout() {
     </SettingsProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  error: {
-    color: colors.ink,
-    fontFamily: fonts.medium,
-    fontSize: 20,
-    margin: "auto",
-    maxWidth: 480,
-    padding: spacing.lg,
-  },
-});

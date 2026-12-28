@@ -54,3 +54,32 @@ export async function keepOnlyCalendars(ids: readonly string[]): Promise<void> {
     if (!kept.includes(entry.name)) entry.delete();
   }
 }
+
+/** The system may empty this folder and leaves it out of backups. */
+const errorLogFile = () => new File(Paths.cache, "error-log.json");
+const sharedLogFile = () => new File(Paths.cache, "knuten-fellogg.txt");
+
+/** At once, since the app can be about to close when something goes wrong. */
+export function readErrorLog(): string | null {
+  const file = errorLogFile();
+  return file.exists ? file.textSync() : null;
+}
+
+export function writeErrorLog(value: string): void {
+  const file = errorLogFile();
+  if (!file.exists) file.create({ intermediates: true });
+  file.writeSync(value);
+}
+
+/** Makes a file for the time it takes to share it, and returns its address. */
+export function writeSharedLog(text: string): string {
+  const file = sharedLogFile();
+  if (!file.exists) file.create({ intermediates: true });
+  file.writeSync(text);
+  return file.uri;
+}
+
+export function deleteSharedLog(): void {
+  const file = sharedLogFile();
+  if (file.exists) file.delete();
+}

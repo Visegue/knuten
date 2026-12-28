@@ -4,6 +4,7 @@ import {
   type CalendarEvent,
   type UnassignedEvent,
 } from "@/domain/event";
+import { reportError } from "@/diagnostics/report-error";
 import type { CalendarSettings, Settings } from "@/settings/settings";
 import { fetchCalendar } from "./calendar-link";
 import type {
@@ -42,8 +43,8 @@ export class IcalCalendarSource implements CalendarSource {
     lastDay: DayKey,
   ): Promise<CalendarSnapshot | null> {
     const calendars = await Promise.all(
-      this.settings.calendars.map(async (calendar) => {
-        const saved = await readSavedCalendar(calendar.id);
+      this.settings.calendars.map(async (calendar, index) => {
+        const saved = await readSavedCalendar(calendar.id, this.place(index));
         return (
           saved && {
             fetchedAt: saved.fetchedAt.getTime(),
@@ -70,7 +71,8 @@ export class IcalCalendarSource implements CalendarSource {
   ): Promise<CalendarSnapshot> {
     const failures: CalendarFailure[] = [];
     const calendars = await Promise.all(
-      this.settings.calendars.map(async (calendar) => {
+      this.settings.calendars.map(async (calendar, index) => {
+        const place = this.place(index);
         try {
           const ical = await fetchCalendar(calendar.link, signal);
           const events = await saveCalendar(
@@ -78,10 +80,16 @@ export class IcalCalendarSource implements CalendarSource {
             ical,
             firstDay,
             signal,
+            place,
           );
           return this.assign(calendar, events, firstDay, lastDay);
-        } catch {
-          const saved = await readSavedCalendar(calendar.id);
+        } catch (caught) {
+          reportError(caught, {
+            area: "calendar",
+            step: "fetch-calendar",
+            calendar: place,
+          });
+          const saved = await readSavedCalendar(calendar.id, place);
           failures.push({
             calendarName: calendar.name,
             showingFrom: saved?.fetchedAt ?? null,
@@ -91,6 +99,11 @@ export class IcalCalendarSource implements CalendarSource {
       }),
     );
     return { events: mergeEvents(calendars), failures };
+  }
+
+  /** The log says which calendar it was without its name. */
+  private place(index: number) {
+    return { position: index + 1, total: this.settings.calendars.length };
   }
 
   private assign(

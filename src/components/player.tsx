@@ -1,14 +1,7 @@
 import { Image as Artwork } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  Image,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCalendar } from "@/calendar/calendar-provider";
@@ -19,13 +12,11 @@ import { useSpotify, type ConnectedAccount } from "@/spotify/spotify-provider";
 import { usePlayback, type PlaybackState } from "@/spotify/use-playback";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
+import { openLink } from "./open-link";
 import { TextButton } from "./text-button";
 
 /** Lets text grow for those who need it without covering the calendar. */
 const LARGEST_TEXT = 1.8;
-
-const openInSpotify = (link: string) =>
-  void Linking.openURL(link).catch(() => undefined);
 
 /** The whole logo, or only the icon where it does not fit. */
 function SpotifyLogo({ isIcon }: { isIcon: boolean }) {
@@ -68,7 +59,7 @@ function NowPlaying({
         .filter(Boolean)
         .join(". ")}
       accessibilityHint="Öppnar Spotify"
-      onPress={() => openInSpotify(link)}
+      onPress={() => openLink(link)}
       style={styles.nowPlaying}
     >
       {artwork && (
@@ -194,7 +185,7 @@ function Contents({
           text={`Inget spelas på kontot ${account.name}.`}
           action={{
             label: "Öppna Spotify",
-            onPress: () => openInSpotify(SPOTIFY_HOME),
+            onPress: () => openLink(SPOTIFY_HOME),
           }}
         />
       );

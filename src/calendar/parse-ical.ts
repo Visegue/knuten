@@ -186,22 +186,28 @@ function isAllDay(component: ICAL.Component): boolean {
 }
 
 /** Parses the calendar, leaving out single events that cannot be read. */
-function parseCalendar(ical: string): ICAL.Component {
+function parseCalendar(
+  ical: string,
+  onSkip: (error: unknown) => void,
+): ICAL.Component {
   try {
     return new ICAL.Component(ICAL.parse(ical));
   } catch (error) {
     let readable = 0;
+    const skipped: unknown[] = [];
     const repaired = ical.replace(EVENT, (event) => {
       try {
         ICAL.parse(`BEGIN:VCALENDAR\r\n${event.trimEnd()}\r\nEND:VCALENDAR`);
         readable += 1;
         return event;
-      } catch {
+      } catch (caught) {
+        skipped.push(caught);
         return "";
       }
     });
     // With nothing left, the calendar itself is the problem.
     if (readable === 0) throw error;
+    skipped.forEach(onSkip);
     return new ICAL.Component(ICAL.parse(repaired));
   }
 }
@@ -260,14 +266,20 @@ function readEvent(
   return found;
 }
 
-/** Reads an iCalendar file, with repeating events expanded over the range. */
+/**
+ * Reads an iCalendar file, with repeating events expanded over the range.
+ * `onSkip` receives the error for each event that cannot be read, which can
+ * quote private details.
+ */
 export function parseIcal(
   ical: string,
   firstDay: DayKey,
   lastDay: DayKey,
+  onSkip: (error: unknown) => void = () => {},
 ): UnassignedEvent[] {
   const components = parseCalendar(
     keepRelevantEvents(ical, firstDay, lastDay),
+    onSkip,
   ).getAllSubcomponents("vevent");
 
   // Changed occurrences are read on their own, since they can be moved into
@@ -286,7 +298,8 @@ export function parseIcal(
     .flatMap((component) => {
       try {
         return readEvent(component, changed, firstDay, lastDay);
-      } catch {
+      } catch (caught) {
+        onSkip(caught);
         // One event that cannot be read should not hide all the others.
         return [];
       }
