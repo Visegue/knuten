@@ -13,6 +13,12 @@ import { reporting } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { createQueue } from "@/settings/in-order";
 import {
+  findDevice,
+  requestDevices,
+  type PlaybackDevice,
+  type PreferredDevice,
+} from "./devices";
+import {
   requestCommand,
   requestPlayback,
   type Command,
@@ -26,8 +32,8 @@ import {
   type SpotifyAccount,
 } from "./spotify-login";
 
-/** Hidden is a small button. A larger size is planned. */
-export type PlayerSize = "hidden" | "mini";
+/** Hidden is a small button. Large leaves room for devices and volume. */
+export type PlayerSize = "hidden" | "mini" | "large";
 
 type Connection = {
   /** Confidential: Spotify's terms forbid sharing it. Never log it. */
@@ -35,9 +41,12 @@ type Connection = {
   account: SpotifyAccount | null;
   /** Belongs to the device, so it is kept when the account is removed. */
   playerSize?: PlayerSize;
+  /** Comes from Spotify, so it is removed with the account. */
+  preferredDevice?: PreferredDevice | null;
 };
 
-const notConnected: Connection = { appId: null, account: null };
+const noAccount = { account: null, preferredDevice: undefined };
+const notConnected: Connection = { appId: null, ...noAccount };
 
 /** What views may know. The login itself stays in this file. */
 export type ConnectedAccount = Pick<SpotifyAccount, "name" | "loggedInAt">;
@@ -48,11 +57,16 @@ type SpotifyState = {
   account: ConnectedAccount | null;
   playerSize: PlayerSize;
   setPlayerSize: (playerSize: PlayerSize) => Promise<void>;
+  /** Used when the account does not play anywhere. */
+  preferredDevice: PreferredDevice | null;
+  setPreferredDevice: (device: PreferredDevice | null) => Promise<void>;
   /**
    * What the account plays, or null if that is nothing. Throws a SpotifyError,
    * without asking Spotify, for as long as Spotify has told Knuten to wait.
    */
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
+  /** Throws a SpotifyError in the same way. */
+  fetchDevices: (signal: AbortSignal) => Promise<PlaybackDevice[]>;
   /** Throws a SpotifyError if the command was refused or did not arrive. */
   sendCommand: (command: Command) => Promise<void>;
   /** Uses the saved app ID when none is given. */
@@ -221,6 +235,20 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     return withinLimit(appId, () => asAccount(appId, account, ask));
   };
 
+  /** Starts the music where the panel prefers it. */
+  const startOnPreferred = async (preferred: PreferredDevice) => {
+    const devices = await askSpotify((accessToken) =>
+      requestDevices(accessToken),
+    );
+    const device = findDevice(devices, preferred);
+    if (!device?.id || !device.isControllable) {
+      throw new SpotifyError("device-gone");
+    }
+    await askSpotify((accessToken) =>
+      requestCommand(accessToken, { type: "start", device }),
+    );
+  };
+
   return {
     setPlayerSize: async (playerSize: PlayerSize) => {
       // Shown at once, and until the app closes even if it cannot be saved.
@@ -229,8 +257,27 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     },
     fetchPlayback: (signal: AbortSignal) =>
       askSpotify((accessToken) => requestPlayback(accessToken, signal)),
-    sendCommand: (command: Command) =>
-      askSpotify((accessToken) => requestCommand(accessToken, command)),
+    fetchDevices: (signal: AbortSignal) =>
+      askSpotify((accessToken) => requestDevices(accessToken, signal)),
+    sendCommand: async (command: Command) => {
+      try {
+        await askSpotify((accessToken) => requestCommand(accessToken, command));
+      } catch (caught) {
+        // Spotify says this when the account does not play anywhere.
+        const isNowhere =
+          command.type === "play" &&
+          caught instanceof SpotifyError &&
+          caught.problem === "no-device";
+        const { preferredDevice } = await read();
+        if (!isNowhere || !preferredDevice) throw caught;
+        await startOnPreferred(preferredDevice);
+      }
+    },
+    setPreferredDevice: (preferredDevice: PreferredDevice | null) =>
+      save((current) => ({
+        ...current,
+        preferredDevice: current.account && preferredDevice,
+      })),
     connect: (input?: string) =>
       reporting({ area: "spotify-login", step: "connect" }, async () => {
         const removalsBefore = removals;
@@ -251,7 +298,7 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
       }),
     disconnect: async () => {
       removals += 1;
-      await save((current) => ({ ...current, account: null }));
+      await save((current) => ({ ...current, ...noAccount }));
       access = null;
     },
     removeAppId: async () => {
@@ -263,8 +310,9 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
 }
 
 export function SpotifyProvider({ children }: { children: ReactNode }) {
-  const [{ appId, account, playerSize = "mini" }, show] =
-    useState(notConnected);
+  const [connection, show] = useState(notConnected);
+  const { appId, account } = connection;
+  const { playerSize = "mini", preferredDevice = null } = connection;
   const [actions] = useState(() => createActions(show));
 
   useEffect(() => {
@@ -288,8 +336,9 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
         loggedInAt: account.loggedInAt,
       },
       playerSize,
+      preferredDevice,
     }),
-    [actions, appId, account, playerSize],
+    [actions, appId, account, playerSize, preferredDevice],
   );
   return <SpotifyContext value={value}>{children}</SpotifyContext>;
 }

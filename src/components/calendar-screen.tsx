@@ -24,6 +24,8 @@ type Props = {
   renderThreadHeads?: (columnWidth: number | undefined) => ReactNode;
   /** Stays below the calendar, which scrolls above it. */
   footer?: ReactNode;
+  /** Set when the footer needs the whole screen. The calendar keeps its place. */
+  isCovered?: boolean;
 };
 
 /** Today beside the coming days on a wall panel, stacked on smaller screens. */
@@ -33,6 +35,7 @@ export function CalendarScreen({
   threads,
   renderThreadHeads,
   footer,
+  isCovered = false,
 }: Props) {
   const { now, today, family, failures, savedAt, isSample, isLoading, reload } =
     useCalendar();
@@ -103,7 +106,7 @@ export function CalendarScreen({
   return (
     <View style={styles.screen}>
       {isPanel ? (
-        <View style={styles.panels}>
+        <View style={[styles.panels, isCovered && styles.covered]}>
           <View style={styles.todayPanel}>
             <ScrollView contentContainerStyle={padding}>
               {todayContent}
@@ -118,7 +121,10 @@ export function CalendarScreen({
           </View>
         </View>
       ) : (
-        <ScrollView style={styles.stacked} contentContainerStyle={padding}>
+        <ScrollView
+          style={[styles.stacked, isCovered && styles.covered]}
+          contentContainerStyle={padding}
+        >
           {todayContent}
           <View style={styles.stackedUpcoming}>{upcoming}</View>
         </ScrollView>
@@ -132,6 +138,7 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
   panels: { flex: 1, flexDirection: "row" },
   stacked: { flex: 1 },
+  covered: { display: "none" },
   todayPanel: { flex: 3 },
   upcomingPanel: { backgroundColor: colors.surface, flex: 2 },
   stackedUpcoming: { marginTop: spacing.xl },

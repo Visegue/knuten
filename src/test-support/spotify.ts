@@ -12,9 +12,35 @@ export const connected = {
   },
 };
 
+export const kitchen = {
+  id: "koket",
+  name: "Köket",
+  type: "Speaker",
+  is_active: true,
+  is_restricted: false,
+  supports_volume: true,
+  volume_percent: 40,
+};
+export const livingRoom = {
+  ...kitchen,
+  id: "vardagsrummet",
+  name: "Vardagsrummet",
+  type: "TV",
+  is_active: false,
+  volume_percent: 20,
+};
+export const laptop = {
+  ...kitchen,
+  id: "datorn",
+  name: "Datorn",
+  type: "Computer",
+  is_active: false,
+  is_restricted: true,
+};
+
 /** An invented track, shaped like the ones in Spotify's documentation. */
 export const playing = {
-  device: { name: "Köket", type: "Speaker" },
+  device: kitchen,
   is_playing: true,
   progress_ms: 60_000,
   currently_playing_type: "track",
@@ -38,25 +64,40 @@ type Answer = {
   body: unknown;
   headers?: Record<string, string>;
 };
-type Name = "token" | "me" | "player" | "play" | "pause" | "next" | "previous";
+type Name =
+  | "token"
+  | "me"
+  | "player"
+  | "devices"
+  | "move"
+  | "volume"
+  | "play"
+  | "pause"
+  | "next"
+  | "previous";
 const done: Answer = { status: 204, body: "" };
 const usualAnswers = (): Record<Name, Answer> => ({
   token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
   me: { body: { id: "ada", display_name: "Ada" } },
   player: { body: playing },
+  devices: { body: { devices: [kitchen, livingRoom, laptop] } },
+  move: done,
+  volume: done,
   play: done,
   pause: done,
   next: done,
   previous: done,
 });
 
-/** What Spotify answers, by the last part of the address. */
+/** What Spotify answers, by the last part of the address, or "move". */
 export const answers = usualAnswers();
 /** What Spotify has been asked since `fakeSpotify()`. */
 export const requests: {
   method: string;
   url: string;
   body: URLSearchParams;
+  /** What was sent to the player, if anything. */
+  json: unknown;
 }[] = [];
 
 const pathOf = (url: string) => new URL(url).pathname;
@@ -64,12 +105,15 @@ const pathOf = (url: string) => new URL(url).pathname;
 export const respond: typeof fetch = async (input, init) => {
   const url = String(input);
   const method = init?.method ?? "GET";
+  const content = String(init?.body ?? "");
   requests.push({
     method,
     url,
-    body: new URLSearchParams(String(init?.body ?? "")),
+    body: new URLSearchParams(content),
+    json: content.startsWith("{") ? JSON.parse(content) : undefined,
   });
-  const name = pathOf(url).split("/").at(-1) as keyof typeof answers;
+  const last = pathOf(url).split("/").at(-1) as Name;
+  const name = last === "player" && method === "PUT" ? "move" : last;
   const { status = 200, body, headers } = answers[name];
   // A Response with this status refuses to have a body, even an empty one.
   const text = typeof body === "string" ? body : JSON.stringify(body);

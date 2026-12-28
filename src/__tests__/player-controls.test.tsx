@@ -1,85 +1,32 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
-import { Slot } from "expo-router";
-import { renderRouter } from "expo-router/testing-library";
+import { screen } from "@testing-library/react-native";
 
-import { CalendarProvider } from "@/calendar/calendar-provider";
-import { sampleFamily } from "@/calendar/sample-calendar-source";
 import { errorLog } from "@/diagnostics/report-error";
 import { writeSpotify } from "@/settings/device-storage";
 import { PLAYING_INTERVAL } from "@/spotify/follow-playback";
-import { SpotifyProvider } from "@/spotify/spotify-provider";
 import { fakeAppState } from "@/test-support/app-state";
+import {
+  button,
+  commands,
+  nextTrack,
+  paused,
+  push,
+  reads,
+  refuse,
+  renderApp,
+  wait,
+} from "@/test-support/player-app";
 import {
   answers,
   connected,
   fakeSpotify,
-  flush,
   holdBack,
   playing,
   requests,
 } from "@/test-support/spotify";
-import FamilyScreen from "../app/index";
 
 jest.mock("@/settings/device-storage", () =>
   jest.requireActual("@/settings/device-storage.web"),
 );
-
-const calendar = {
-  loadSaved: async () => null,
-  refresh: async () => ({ events: [], failures: [] }),
-};
-
-async function renderApp() {
-  await renderRouter(
-    {
-      _layout: () => (
-        <CalendarProvider source={calendar} family={sampleFamily}>
-          <SpotifyProvider>
-            <Slot />
-          </SpotifyProvider>
-        </CalendarProvider>
-      ),
-      index: FamilyScreen,
-    },
-    { initialUrl: "/" },
-  );
-  await flush();
-}
-
-const wait = async (time: number) => {
-  await act(async () => jest.advanceTimersByTime(time));
-  await flush();
-};
-const button = (label: string) => screen.getByLabelText(label);
-const push = async (label: string) => {
-  await fireEvent.press(button(label));
-  await flush();
-};
-/** The commands that have reached Spotify. */
-const commands = () =>
-  requests.flatMap(({ method, url }) =>
-    method === "GET" || url.endsWith("/token")
-      ? []
-      : `${method} ${new URL(url).pathname.split("/").at(-1)}`,
-  );
-const reads = () =>
-  requests.filter(({ url }) => new URL(url).pathname.endsWith("/player"))
-    .length;
-
-const paused = { ...playing, is_playing: false };
-const nextTrack = {
-  ...playing,
-  progress_ms: 0,
-  item: {
-    ...playing.item,
-    name: "Sol i maj",
-    external_urls: { spotify: "https://open.spotify.com/track/sol" },
-  },
-};
-const refuse = (status: number, reason?: string) => ({
-  status,
-  body: { error: { status, message: "Player command failed", reason } },
-});
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date(2026, 0, 8, 17, 0) });

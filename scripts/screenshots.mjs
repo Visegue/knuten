@@ -18,7 +18,7 @@ const sizes = {
 };
 const now = new Date("2026-03-18T07:30:00+01:00");
 
-const connected = JSON.stringify({
+const connection = {
   appId: "0123456789abcdef0123456789abcdef",
   account: {
     id: "ada",
@@ -26,10 +26,29 @@ const connected = JSON.stringify({
     refreshToken: "invented",
     loggedInAt: "2026-01-06T07:00:00.000Z",
   },
+};
+const connected = JSON.stringify(connection);
+const large = JSON.stringify({ ...connection, playerSize: "large" });
+const largeWithPreferred = JSON.stringify({
+  ...connection,
+  playerSize: "large",
+  preferredDevice: { id: "living-room", name: "Vardagsrummet", kind: "tv" },
 });
+const kitchen = {
+  id: "kitchen",
+  name: "Köket",
+  type: "Speaker",
+  volume_percent: 40,
+  supports_volume: true,
+};
+const devices = [
+  kitchen,
+  { id: "living-room", name: "Vardagsrummet", type: "TV" },
+  { id: "laptop", name: "Datorn", type: "Computer", is_restricted: true },
+];
 
 const playing = {
-  device: { name: "Köket" },
+  device: kitchen,
   is_playing: true,
   progress_ms: 60_000,
   currently_playing_type: "track",
@@ -52,6 +71,7 @@ const player = "api.spotify.com/v1/me/player";
 const usualAnswers = {
   "accounts.spotify.com/api/token": { json: { access_token: "invented" } },
   [player]: { json: playing },
+  [`${player}/devices`]: { json: { devices } },
   "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
@@ -221,6 +241,40 @@ const scenes = [
       },
     },
     shows: "går inte att styra",
+  },
+  {
+    name: "player-large",
+    spotify: largeWithPreferred,
+    shows: "Vardagsrummet",
+  },
+  {
+    name: "player-large-nothing",
+    spotify: largeWithPreferred,
+    answers: {
+      [player]: { status: 204 },
+      [`${player}/devices`]: { json: { devices: [kitchen] } },
+    },
+    shows: "är förvald men inte tillgänglig",
+  },
+  {
+    name: "player-large-no-devices",
+    spotify: large,
+    answers: {
+      [player]: { status: 204 },
+      [`${player}/devices`]: { json: { devices: [] } },
+    },
+    shows: "Spotify hittar inga enheter",
+  },
+  {
+    name: "player-large-fixed-volume",
+    spotify: large,
+    answers: {
+      [player]: {
+        json: { ...playing, device: { ...kitchen, supports_volume: false } },
+      },
+      [`${player}/devices`]: { status: 502, json: {} },
+    },
+    shows: "går inte att ändra från Knuten",
   },
   {
     name: "player-ad",

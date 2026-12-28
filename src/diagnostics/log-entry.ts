@@ -22,6 +22,7 @@ export const steps = {
   copy: "kopiera",
   "delete-calendars": "radera sparade händelser",
   "fetch-calendar": "hämta en kalender",
+  "fetch-devices": "hämta uppspelningsenheter",
   "fetch-playback": "hämta vad som spelas",
   "load-calendars": "visa kalendrarna",
   "load-fonts": "läsa in typsnitt",

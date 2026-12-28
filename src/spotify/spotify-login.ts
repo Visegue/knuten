@@ -45,6 +45,7 @@ export type SpotifyProblem =
   | "interrupted"
   | "no-premium"
   | "no-device"
+  | "device-gone"
   | "not-controllable"
   | "refused"
   | "ios-only"
@@ -162,6 +163,7 @@ export const requestPersonal = (
   accessToken: string,
   signal?: AbortSignal,
   method: "GET" | "POST" | "PUT" = "GET",
+  content?: Record<string, unknown>,
 ): Promise<SpotifyAnswer> =>
   request(
     `https://api.spotify.com/v1/${path}`,
@@ -171,10 +173,28 @@ export const requestPersonal = (
         Authorization: `Bearer ${accessToken}`,
         // Asks iOS not to keep the answer in its network cache.
         "Cache-Control": "no-store",
+        ...(content && { "Content-Type": "application/json" }),
       },
+      body: content && JSON.stringify(content),
     },
     signal,
   );
+
+/** Reads something about the account. Null means that there is nothing. */
+export async function getPersonal(
+  path: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown> | null> {
+  const answer = await requestPersonal(path, accessToken, signal);
+  const { status, body } = answer;
+  if (status === 204) return null;
+  if (status === 401) throw new SpotifyError("expired");
+  if (status === 403) throw new SpotifyError("not-listed");
+  if (status !== 200) throw errorFrom(answer);
+  if (!body) throw new SpotifyError("failed", { status });
+  return body;
+}
 
 async function requestTokens(
   parameters: Record<string, string>,

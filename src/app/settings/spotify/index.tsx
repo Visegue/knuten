@@ -42,6 +42,7 @@ const problemTexts: Record<SpotifyProblem, string> = {
     "Kontot eller app-id:t togs bort under inloggningen, så inget sparades.",
   "no-premium": "Kontot behöver Spotify Premium.",
   "no-device": "Ingen uppspelningsenhet är aktiv.",
+  "device-gone": "Uppspelningsenheten är inte tillgänglig just nu.",
   "not-controllable": "Uppspelningsenheten går inte att styra.",
   refused: "Spotify utförde inte kommandot. Försök igen.",
   "ios-only": "Det går bara att koppla Spotify i appen på iPad och iPhone.",

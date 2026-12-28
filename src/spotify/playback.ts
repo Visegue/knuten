@@ -1,6 +1,9 @@
+import { parseDevice, type PlaybackDevice } from "./devices";
+import { asFields, asList, asText } from "./fields";
 import {
   SpotifyError,
   errorFrom,
+  getPersonal,
   requestPersonal,
   type SpotifyAnswer,
   type SpotifyProblem,
@@ -17,10 +20,8 @@ export type Playback = {
   /** Opens the content in Spotify, or only Spotify when it has no address. */
   link: string;
   isPlaying: boolean;
-  /** The name of the playback device. */
-  device: string | null;
-  /** False for a playback device that Spotify lets nobody control. */
-  isControllable: boolean;
+  /** Where it plays, or would play if it went on. */
+  device: PlaybackDevice | null;
   /** Whether Spotify allows pausing what plays, or playing what is paused. */
   canToggle: boolean;
   canSkipNext: boolean;
@@ -31,20 +32,18 @@ export type Playback = {
   remaining: number | null;
 };
 
-export type Command = "play" | "pause" | "next" | "previous";
+export type Command =
+  | { type: "play" | "pause" | "next" | "previous" }
+  /** Moves the music without starting or pausing it. */
+  | { type: "move"; device: PlaybackDevice }
+  /** Starts the music on a device when it does not play anywhere. */
+  | { type: "start"; device: PlaybackDevice }
+  | { type: "volume"; percent: number };
 
 export const SPOTIFY_HOME = "https://open.spotify.com/";
 
 /** Sharp enough for the player without downloading the largest picture. */
 const ARTWORK_WIDTH = 200;
-
-type Fields = Record<string, unknown>;
-const asFields = (value: unknown): Fields =>
-  typeof value === "object" && value !== null ? (value as Fields) : {};
-const asList = (value: unknown): Fields[] =>
-  Array.isArray(value) ? value.map(asFields) : [];
-const asText = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() ? value : null;
 
 function chooseArtwork(...sources: unknown[]): string | null {
   const images = sources.map(asList).find((list) => list.length > 0) ?? [];
@@ -79,9 +78,9 @@ export function parsePlayback(body: unknown): Playback | null {
   const { duration_ms: duration } = item;
   const { progress_ms: progress } = answer;
   const position = typeof progress === "number" ? progress : null;
-  const device = asFields(answer.device);
+  const device = answer.device ? parseDevice(answer.device) : null;
   const disallows = asFields(asFields(answer.actions).disallows);
-  const isControllable = device.is_restricted !== true;
+  const isControllable = device?.isControllable !== false;
   const kind = answer.currently_playing_type === "ad" ? "ad" : "unknown";
   return {
     kind: title ? "described" : kind,
@@ -90,8 +89,7 @@ export function parsePlayback(body: unknown): Playback | null {
     artwork: chooseArtwork(item.images, album.images, show.images),
     link: link?.startsWith(SPOTIFY_HOME) ? link : SPOTIFY_HOME,
     isPlaying,
-    device: asText(device.name),
-    isControllable,
+    device,
     canToggle:
       isControllable && disallows[isPlaying ? "pausing" : "resuming"] !== true,
     canSkipNext: isControllable && disallows.skipping_next !== true,
@@ -109,27 +107,13 @@ export async function requestPlayback(
   signal: AbortSignal,
 ): Promise<Playback | null> {
   // Without additional_types, Spotify says nothing about podcasts.
-  const answer = await requestPersonal(
+  const body = await getPersonal(
     "me/player?additional_types=track,episode",
     accessToken,
     signal,
   );
-  if (answer.status === 204) return null;
-  if (answer.status === 401) throw new SpotifyError("expired");
-  if (answer.status === 403) throw new SpotifyError("not-listed");
-  if (answer.status !== 200) throw errorFrom(answer);
-  if (!answer.body) {
-    throw new SpotifyError("failed", { status: answer.status });
-  }
-  return parsePlayback(answer.body);
+  return body && parsePlayback(body);
 }
-
-const methods = {
-  play: "PUT",
-  pause: "PUT",
-  next: "POST",
-  previous: "POST",
-} as const satisfies Record<Command, string>;
 
 /** Spotify's documentation leaves these reasons out, so they may change. */
 const reasons = new Map<unknown, SpotifyProblem>([
@@ -138,25 +122,63 @@ const reasons = new Map<unknown, SpotifyProblem>([
   ["DEVICE_NOT_CONTROLLABLE", "not-controllable"],
 ]);
 
-function commandError(answer: SpotifyAnswer): SpotifyError {
-  const { status, body } = answer;
+function commandError(
+  { status, body, ...answer }: SpotifyAnswer,
+  isForDevice: boolean,
+): SpotifyError {
   const { reason } = asFields(body?.error);
   if (status === 401) return new SpotifyError("expired");
-  if (status !== 403 && status !== 404) return errorFrom(answer);
+  // The device was there when the list was fetched.
+  if (status === 404 && isForDevice) {
+    return new SpotifyError("device-gone", { status });
+  }
+  if (status !== 403 && status !== 404) {
+    return errorFrom({ status, body, ...answer });
+  }
   const fallback = status === 404 ? "no-device" : "refused";
   return new SpotifyError(reasons.get(reason) ?? fallback, { status });
 }
 
-/** Spotify sends it to the playback device that the account uses. */
+/**
+ * Spotify sends it to the playback device that the account uses, unless
+ * another one is named.
+ */
 export async function requestCommand(
   accessToken: string,
   command: Command,
 ): Promise<void> {
-  const answer = await requestPersonal(
-    `me/player/${command}`,
-    accessToken,
-    undefined,
-    methods[command],
-  );
-  if (answer.status >= 300) throw commandError(answer);
+  const send = async (
+    method: "POST" | "PUT",
+    path: string,
+    content?: Record<string, unknown>,
+  ) => {
+    const answer = await requestPersonal(
+      path,
+      accessToken,
+      undefined,
+      method,
+      content,
+    );
+    if (answer.status >= 300) {
+      const { type } = command;
+      throw commandError(answer, type === "move" || type === "start");
+    }
+  };
+  switch (command.type) {
+    case "play":
+    case "pause":
+      return send("PUT", `me/player/${command.type}`);
+    case "next":
+    case "previous":
+      return send("POST", `me/player/${command.type}`);
+    case "move":
+      // Without "play", what is paused stays paused.
+      return send("PUT", "me/player", { device_ids: [command.device.id] });
+    case "start": {
+      const query = new URLSearchParams({ device_id: command.device.id ?? "" });
+      return send("PUT", `me/player/play?${query}`);
+    }
+    case "volume":
+      return send("PUT", `me/player/volume?volume_percent=${command.percent}`);
+  }
 }

@@ -1,14 +1,12 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { AppState } from "react-native";
+import { useState } from "react";
 
 import { createFollower, loading } from "./follow-playback";
 import { useSpotify } from "./spotify-provider";
+import { useWhileShown } from "./use-while-shown";
 
 /**
  * Follows and controls what the account plays while the calling view is shown.
- * Nothing is fetched or remembered while another page is open or the app is in
- * the background.
+ * Nothing is fetched or remembered otherwise.
  */
 export function usePlayback() {
   const { fetchPlayback, sendCommand } = useSpotify();
@@ -16,20 +14,7 @@ export function usePlayback() {
   const [follower] = useState(() =>
     createFollower({ fetchPlayback, sendCommand }, setView),
   );
-
-  const follow = useCallback(() => {
-    if (AppState.currentState !== "background") follower.start();
-    const subscription = AppState.addEventListener("change", (appState) => {
-      if (appState === "background") follower.stop();
-      // The app also becomes active after a glance at the Control Centre.
-      if (appState === "active") follower.start();
-    });
-    return () => {
-      subscription.remove();
-      follower.stop();
-    };
-  }, [follower]);
-  useFocusEffect(follow);
+  useWhileShown(follower);
 
   return { ...view, press: follower.press };
 }
