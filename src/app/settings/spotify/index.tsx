@@ -70,7 +70,7 @@ function ConnectForm({
   onConnected: (outcome: string) => void;
 }) {
   const router = useRouter();
-  const { accounts, hasAppId, connect, removeAppId } = useSpotify();
+  const { hasAppId, connect } = useSpotify();
   const [appId, setAppId] = useState("");
   const [hasAccepted, setHasAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,23 +146,38 @@ function ConnectForm({
           onPress={submit}
         />
       </Section>
-      {hasAppId && (
-        <Section title="App-id">
-          <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
-          {!isBusy && (
-            <RemoveButton
-              label="Ta bort app-id"
-              confirmation={
-                accounts.length > 0
-                  ? `Vill du ta bort app-id:t? Då kopplas ${joinNames(accounts.map(({ name }) => name))} också bort.`
-                  : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
-              }
-              onConfirm={() => void run(removeAppId)}
-            />
-          )}
-        </Section>
-      )}
     </>
+  );
+}
+
+/** The app ID is shared, so removing it concerns every account. */
+function SavedAppId() {
+  const { accounts, removeAppId } = useSpotify();
+  const [error, setError] = useState<string | null>(null);
+
+  const remove = async () => {
+    setError(null);
+    try {
+      await removeAppId();
+    } catch {
+      setError("App-id:t kunde inte tas bort. Försök igen.");
+    }
+  };
+
+  return (
+    <Section title="App-id">
+      <Paragraph>Familjens app-id är sparat och visas inte.</Paragraph>
+      <FormError text={error} />
+      <RemoveButton
+        label="Ta bort app-id"
+        confirmation={
+          accounts.length > 0
+            ? `Vill du ta bort app-id:t? Då kopplas ${joinNames(accounts.map(({ name }) => name))} också bort.`
+            : "Vill du ta bort app-id:t? Det behövs igen för att koppla ett konto."
+        }
+        onConfirm={() => void remove()}
+      />
+    </Section>
   );
 }
 
@@ -244,7 +259,7 @@ function AccountDetails({
 }
 
 export default function SpotifySettingsScreen() {
-  const { accounts } = useSpotify();
+  const { accounts, hasAppId } = useSpotify();
   /** Whose login is renewed, by ID, or "add" for another account. */
   const [form, setForm] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -315,6 +330,7 @@ export default function SpotifySettingsScreen() {
           />
         </Section>
       )}
+      {hasAppId && <SavedAppId />}
     </SettingsPage>
   );
 }

@@ -519,14 +519,11 @@ it("does not bring back an app ID removed during a login", async () => {
   const release = holdBack("/me");
   await press("Jag godkänner villkoren och integritetspolicyn");
   await press("Logga in hos Spotify");
-  expect(screen.queryByText("Ta bort app-id")).toBeNull();
-  // The page can still be left and opened again meanwhile.
-  await press("‹ Inställningar");
-  await press("Koppla ett Spotify-konto");
   await press("Ta bort app-id");
   await press("Ja, ta bort");
   await release();
   expect(await saved()).toEqual({ appId: null, accounts: [], activeId: null });
+  expect(screen.getByText(/togs bort under inloggningen/)).toBeTruthy();
 });
 
 it("keeps the account during a network failure and can try again", async () => {
