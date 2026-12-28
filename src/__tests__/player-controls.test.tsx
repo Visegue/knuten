@@ -151,6 +151,17 @@ it("asks again soon when the first answer after a command is lost", async () => 
   expect(button("Pausa")).toBeTruthy();
 });
 
+it("asks again as soon as Spotify allows after a command", async () => {
+  await renderApp();
+  answers.player = { status: 429, body: {}, headers: { "Retry-After": "2" } };
+  await push("Pausa");
+  await wait(300);
+  answers.player = { body: playing };
+  await wait(2000);
+  await wait(1500);
+  expect(button("Pausa")).toBeTruthy();
+});
+
 it("sees that a track has started over", async () => {
   await renderApp();
   answers.player = { body: { ...playing, progress_ms: 0 } };
@@ -299,6 +310,29 @@ describe("a refused command", () => {
     expect(commands()).toEqual(["POST next", "PUT play"]);
     expect(screen.getByText("Sol i maj")).toBeTruthy();
     expect(screen.queryByText(/utförde inte/)).toBeNull();
+  });
+
+  it("waits for an answer that shows the skip before it", async () => {
+    answers.player = { body: paused };
+    answers.play = refuse(403, "UNKNOWN");
+    await renderApp();
+    await push("Nästa låt");
+    await push("Spela");
+    answers.player = { body: nextTrack };
+    await wait(1500);
+    expect(screen.getByText("Sol i maj")).toBeTruthy();
+    expect(screen.queryByText(/utförde inte/)).toBeNull();
+  });
+
+  it("is explained when a later answer shows that it did nothing", async () => {
+    answers.play = refuse(403, "UNKNOWN");
+    await renderApp();
+    await push("Pausa");
+    await push("Spela");
+    answers.player = { body: paused };
+    await wait(1500);
+    expect(button("Spela")).toBeTruthy();
+    expect(screen.getByText(/utförde inte/)).toBeTruthy();
   });
 
   it("is explained when a skip behind it was dropped", async () => {

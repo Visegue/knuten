@@ -45,7 +45,7 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 - [Play](https://developer.spotify.com/documentation/web-api/reference/start-a-users-playback), pause, next and previous go to the active playback device and answer `204`. The documentation no longer lists the reasons for refusing them, so treat an unknown reason like a missing one.
 - Spotify does not promise to keep the order of commands sent together. Knuten sends one at a time, and only the last of several quick presses on play and pause.
 - Never send next or previous again after an error, since [they can run twice](https://developer.spotify.com/documentation/web-api/concepts/api-calls). `401` is the exception, because the command was never carried out.
-- The state can be outdated for a moment after a command. Knuten shows what the command should lead to and asks again after 0.3, 1 and 2.5 seconds until the answer agrees. This delay is our guess.
+- The state can be outdated for a moment after a command. Knuten shows what the command should lead to and asks again after 0.3, 1 and 2.5 seconds until the answer agrees. This delay is our guess. After a refused command it asks at once and again 1.5 seconds later.
 - `actions.disallows` lists what is not possible right now. We read `true` as not allowed, which the documentation does not spell out.
 
 ## Showing content

@@ -89,6 +89,8 @@ export function createFollower(
   let expected: Expected = {};
   /** The last command since then, if it was to play or pause. */
   let sent: Command | null = null;
+  /** Whether Spotify has accepted a command that may not show yet. */
+  let isSettling = false;
   /** Counts starts, so that a command from before a stop changes nothing. */
   let run = 0;
 
@@ -137,6 +139,7 @@ export function createFollower(
       }
       expected = {};
       sent = null;
+      isSettling = false;
       delay = nextUpdate(playback);
     } catch (caught) {
       // Also when nobody waits for the answer any more.
@@ -146,14 +149,19 @@ export function createFollower(
         caught instanceof SpotifyError ? caught : new SpotifyError("failed");
       const nextDelay = SETTLING[attempt];
       // Until an answer arrives, what is shown is only what was asked for.
-      if (nextDelay && !retryAt && !needsAction.includes(problem)) {
-        schedule(nextDelay, () => void read(attempt + 1));
+      const pause = retryAt ? retryAt.getTime() - Date.now() : 0;
+      if (
+        nextDelay &&
+        pause <= PLAYING_INTERVAL &&
+        !needsAction.includes(problem)
+      ) {
+        schedule(Math.max(nextDelay, pause), () => void read(attempt + 1));
         return;
       }
       failures += 1;
       delay = Math.max(
         Math.min(PLAYING_INTERVAL * 2 ** (failures - 1), LONGEST_RETRY),
-        retryAt ? retryAt.getTime() - Date.now() : 0,
+        pause,
       );
       // One short interruption is not worth replacing the music with an error.
       const isBrief =
@@ -177,6 +185,19 @@ export function createFollower(
     noticeTimer = setTimeout(() => update({ refusal: null }), NOTICE_TIME);
   };
 
+  /** False if the answer is not wanted any more or never came. */
+  const readForRecovery = async (): Promise<boolean> => {
+    const reading = read();
+    const mine = latest;
+    await reading;
+    // Somebody may have pressed something else or left the page.
+    return (
+      latest === mine &&
+      !mine?.signal.aborted &&
+      view.state.status !== "problem"
+    );
+  };
+
   /** Shows what is really playing after a command that failed. */
   const recover = async (caught: unknown, command: Command) => {
     const wanted = expected;
@@ -184,24 +205,27 @@ export function createFollower(
     waiting = [];
     expected = {};
     sent = null;
-    update({ state: stateOf(known) });
-    const reading = read();
-    const mine = latest;
-    await reading;
-    // Somebody may have pressed something else or left the page.
-    if (latest !== mine || mine?.signal.aborted) return;
-    if (view.state.status === "problem") return;
     const { problem } =
       caught instanceof SpotifyError ? caught : new SpotifyError("failed");
-    // An earlier command may not show in the answer yet.
-    if (failures === 0) schedule(SETTLING[2], () => void read());
     // Pressing play is refused when the music already plays.
-    const isDone =
-      problem === "refused" &&
-      isToggle(command) &&
-      !hasDroppedSkip &&
-      wanted.isPlaying === (known?.isPlaying ?? false);
-    if (!isDone) explain(problem);
+    const canBeDone =
+      problem === "refused" && isToggle(command) && !hasDroppedSkip;
+    const isUncertain = canBeDone && isSettling;
+    update({ state: stateOf(known) });
+
+    if (!(await readForRecovery())) return;
+    const judge = () => {
+      const isDone =
+        canBeDone && wanted.isPlaying === (known?.isPlaying ?? false);
+      if (!isDone) explain(problem);
+    };
+    const isLost = failures > 0;
+    if (!isUncertain || isLost) judge();
+    if (isLost) return;
+    // An earlier command may not show in the first answer.
+    schedule(SETTLING[2], async () => {
+      if ((await readForRecovery()) && isUncertain) judge();
+    });
   };
 
   const sendAll = async () => {
@@ -216,6 +240,7 @@ export function createFollower(
         if (next !== sent) await sendCommand(next);
         if (run !== current) return;
         sent = isToggle(next) ? next : null;
+        isSettling = true;
       }
       isSending = false;
       schedule(SETTLING[0], () => void read(1));
@@ -245,6 +270,7 @@ export function createFollower(
       isSending = false;
       expected = {};
       sent = null;
+      isSettling = false;
       view = loading;
       show(view);
     },
