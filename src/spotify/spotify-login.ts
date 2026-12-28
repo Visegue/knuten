@@ -13,6 +13,10 @@ const SCOPES = [
 ].join(" ");
 
 const TIMEOUT = 20_000;
+/** Used when Spotify asks Knuten to wait but does not say how long. */
+const DEFAULT_WAIT = 60_000;
+/** A used up quota lasts much longer than a short burst of requests. */
+const DEFAULT_QUOTA_WAIT = 60 * 60_000;
 /** Spotify ends every login after this time, even if it has been renewed. */
 const LOGIN_LIFETIME = 180 * 24 * 60 * 60 * 1000;
 
@@ -41,13 +45,26 @@ export type SpotifyProblem =
 
 /** Carries no app ID, token or answer from Spotify, so it is safe to log. */
 export class SpotifyError extends Error {
-  constructor(readonly problem: SpotifyProblem) {
+  constructor(
+    readonly problem: SpotifyProblem,
+    /** Spotify must not be asked again before this time. */
+    readonly retryAt?: Date,
+  ) {
     super(`Spotify problem: ${problem}`);
     this.name = "SpotifyError";
   }
 }
 
-type Tokens = { accessToken: string; refreshToken: string | undefined };
+/** Access tokens are secrets and are only kept in memory. */
+type AccessToken = { accessToken: string; expiresAt: number };
+type Tokens = AccessToken & { refreshToken: string | undefined };
+
+export type SpotifyAnswer = {
+  status: number;
+  /** Null if it is not an object. */
+  body: Record<string, unknown> | null;
+  retryAfter: string | null;
+};
 
 export function normalizeAppId(input: string): string {
   const appId = input.trim().toLowerCase();
@@ -60,13 +77,16 @@ export const loginEndsAt = ({
 }: Pick<SpotifyAccount, "loggedInAt">): Date =>
   new Date(new Date(loggedInAt).getTime() + LOGIN_LIFETIME);
 
-/** Returns the status and the parsed body, or null if it is not an object. */
 async function request(
   url: string,
   init: RequestInit,
-): Promise<{ status: number; body: Record<string, unknown> | null }> {
+  signal?: AbortSignal,
+): Promise<SpotifyAnswer> {
+  if (signal?.aborted) throw new SpotifyError("interrupted");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT);
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, TIMEOUT);
+  signal?.addEventListener("abort", abort);
   try {
     const response = await fetch(url, {
       ...init,
@@ -83,41 +103,71 @@ async function request(
     return {
       status: response.status,
       body: typeof body === "object" ? (body as Record<string, unknown>) : null,
+      retryAfter: response.headers.get("Retry-After"),
     };
   } catch {
     // The original error may contain the request, so it is not passed on.
     throw new SpotifyError("unreachable");
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
-function problemFromStatus(status: number): SpotifyProblem {
-  if (status === 429) return "busy";
-  return status >= 500 ? "server-error" : "failed";
+function waitingTime({ body, retryAfter }: SpotifyAnswer): number {
+  const seconds = Number.parseInt(retryAfter ?? "", 10);
+  if (seconds >= 0) return seconds * 1000;
+  const isQuota = JSON.stringify(body)?.includes("QUOTA_EXCEEDED");
+  return isQuota ? DEFAULT_QUOTA_WAIT : DEFAULT_WAIT;
 }
+
+export function errorFrom(answer: SpotifyAnswer): SpotifyError {
+  if (answer.status === 429) {
+    return new SpotifyError("busy", new Date(Date.now() + waitingTime(answer)));
+  }
+  return new SpotifyError(answer.status >= 500 ? "server-error" : "failed");
+}
+
+/** Asks for something that belongs to the person who has logged in. */
+export const requestPersonal = (
+  path: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<SpotifyAnswer> =>
+  request(
+    `https://api.spotify.com/v1/${path}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        // Asks iOS not to keep the answer in its network cache.
+        "Cache-Control": "no-store",
+      },
+    },
+    signal,
+  );
 
 async function requestTokens(
   parameters: Record<string, string>,
 ): Promise<Tokens> {
-  const { status, body } = await request(
-    "https://accounts.spotify.com/api/token",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(parameters).toString(),
-    },
-  );
+  const askedAt = Date.now();
+  const answer = await request("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(parameters).toString(),
+  });
+  const { status, body } = answer;
   if (body?.error === "invalid_client") throw new SpotifyError("wrong-app-id");
   if (body?.error === "invalid_grant") {
     // During a first login it is the one-time code that was refused.
     const isRenewal = parameters.grant_type === "refresh_token";
     throw new SpotifyError(isRenewal ? "expired" : "failed");
   }
-  if (status !== 200) throw new SpotifyError(problemFromStatus(status));
+  if (status !== 200) throw errorFrom(answer);
   if (typeof body?.access_token !== "string") throw new SpotifyError("failed");
+  const lifetime = typeof body.expires_in === "number" ? body.expires_in : 3600;
   return {
     accessToken: body.access_token,
+    expiresAt: askedAt + lifetime * 1000,
     refreshToken:
       typeof body.refresh_token === "string" ? body.refresh_token : undefined,
   };
@@ -127,15 +177,10 @@ async function requestTokens(
 async function fetchProfile(
   accessToken: string,
 ): Promise<{ id: string; name: string }> {
-  const { status, body } = await request("https://api.spotify.com/v1/me", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      // Asks iOS not to keep the person's name in its network cache.
-      "Cache-Control": "no-store",
-    },
-  });
+  const answer = await requestPersonal("me", accessToken);
+  const { status, body } = answer;
   if (status === 403) throw new SpotifyError("not-listed");
-  if (status !== 200) throw new SpotifyError(problemFromStatus(status));
+  if (status !== 200) throw errorFrom(answer);
   if (typeof body?.id !== "string") throw new SpotifyError("failed");
   const name = body.display_name;
   return {
@@ -218,14 +263,11 @@ export async function logIn(appId: string): Promise<SpotifyAccount> {
 export async function renewLogin(
   appId: string,
   refreshToken: string,
-): Promise<{ accessToken: string; refreshToken: string }> {
+): Promise<AccessToken & { refreshToken: string }> {
   const tokens = await requestTokens({
     client_id: appId,
     grant_type: "refresh_token",
     refresh_token: refreshToken,
   });
-  return {
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken ?? refreshToken,
-  };
+  return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
 }

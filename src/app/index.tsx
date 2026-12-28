@@ -4,7 +4,9 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useCalendar } from "@/calendar/calendar-provider";
 import { CalendarScreen } from "@/components/calendar-screen";
 import { MemberLink } from "@/components/member-link";
+import { Player } from "@/components/player";
 import { formatDate, formatTime, formatWeekday } from "@/domain/format";
+import { useSpotify } from "@/spotify/spotify-provider";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 
@@ -12,11 +14,13 @@ export default function FamilyScreen() {
   const { now, today, events, family } = useCalendar();
   const { isTablet } = useLayout();
   const router = useRouter();
+  const { account } = useSpotify();
 
   return (
     <CalendarScreen
       events={events}
       threads={family}
+      footer={account && <Player account={account} />}
       header={
         <View style={styles.header}>
           <Text style={[styles.clock, isTablet && styles.clockLarge]}>

@@ -2,6 +2,9 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    // Hermes, the engine in the app, lacks some newer methods, such as toSorted.
+    // Expo's default is ESNext, which would allow them.
+    "lib": ["DOM", "ES2022"],
     "paths": {
       "@/*": ["./src/*"],
       "@/assets/*": ["./assets/*"]

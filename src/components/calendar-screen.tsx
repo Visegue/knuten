@@ -22,6 +22,8 @@ type Props = {
   threads: readonly FamilyMember[];
   /** Shown above today's threads. Receives the thread column width on tablets. */
   renderThreadHeads?: (columnWidth: number | undefined) => ReactNode;
+  /** Stays below the calendar, which scrolls above it. */
+  footer?: ReactNode;
 };
 
 /** Today beside the coming days on a wall panel, stacked on smaller screens. */
@@ -30,6 +32,7 @@ export function CalendarScreen({
   events,
   threads,
   renderThreadHeads,
+  footer,
 }: Props) {
   const { now, today, family, failures, savedAt, isSample, isLoading, reload } =
     useCalendar();
@@ -90,40 +93,45 @@ export function CalendarScreen({
   );
 
   const padding = {
-    paddingBottom: insets.bottom + spacing.lg,
+    // A footer covers the bottom inset itself.
+    paddingBottom: (footer ? 0 : insets.bottom) + spacing.lg,
     paddingLeft: insets.left + (isTablet ? spacing.xl : spacing.md),
     paddingRight: insets.right + (isTablet ? spacing.xl : spacing.md),
     paddingTop: insets.top + spacing.lg,
   };
 
-  if (!isPanel) {
-    return (
-      <ScrollView style={styles.screen} contentContainerStyle={padding}>
-        {todayContent}
-        <View style={styles.stackedUpcoming}>{upcoming}</View>
-      </ScrollView>
-    );
-  }
-
   return (
-    <View style={[styles.screen, styles.panels]}>
-      <View style={styles.todayPanel}>
-        <ScrollView contentContainerStyle={padding}>{todayContent}</ScrollView>
-      </View>
-      <View style={styles.upcomingPanel}>
-        <ScrollView
-          contentContainerStyle={[padding, { paddingLeft: spacing.lg }]}
-        >
-          {upcoming}
+    <View style={styles.screen}>
+      {isPanel ? (
+        <View style={styles.panels}>
+          <View style={styles.todayPanel}>
+            <ScrollView contentContainerStyle={padding}>
+              {todayContent}
+            </ScrollView>
+          </View>
+          <View style={styles.upcomingPanel}>
+            <ScrollView
+              contentContainerStyle={[padding, { paddingLeft: spacing.lg }]}
+            >
+              {upcoming}
+            </ScrollView>
+          </View>
+        </View>
+      ) : (
+        <ScrollView style={styles.stacked} contentContainerStyle={padding}>
+          {todayContent}
+          <View style={styles.stackedUpcoming}>{upcoming}</View>
         </ScrollView>
-      </View>
+      )}
+      {footer}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
-  panels: { flexDirection: "row" },
+  panels: { flex: 1, flexDirection: "row" },
+  stacked: { flex: 1 },
   todayPanel: { flex: 3 },
   upcomingPanel: { backgroundColor: colors.surface, flex: 2 },
   stackedUpcoming: { marginTop: spacing.xl },

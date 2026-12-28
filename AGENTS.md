@@ -7,7 +7,7 @@ A family dashboard for a wall-mounted iPad, with a personal view per family memb
 - `src/domain/`: days, events, family members and Swedish formatting. Pure functions with no React or Expo imports.
 - `src/calendar/`: loading events. Views only depend on the `CalendarSource` interface. `IcalCalendarSource` reads secret iCal links and saves the coming four weeks for offline use. Save only what the views show, never the fetched file.
 - `src/settings/`: family members and calendars. `device-storage.ts` is the only place that touches the Keychain and files; `device-storage.web.ts` keeps everything in memory. Change settings with `save((current) => next)`, never from an older copy. Write and delete saved events through `src/calendar/saved-calendar.ts`, which refuses calendars that have been removed.
-- `src/spotify/`: the Spotify login. Views use `useSpotify()`, which never hands out the app ID or tokens. Read `docs/spotify.md` before changing anything that uses Spotify: login, errors, terms and design rules.
+- `src/spotify/`: the Spotify login. Views use `useSpotify()`, which never hands out the app ID or tokens, and `usePlayback()`, which follows what is playing while a view is shown. Read `docs/spotify.md` before changing anything that uses Spotify: login, errors, terms and design rules.
 - `src/components/`, `src/app/`: UI and routes. `CalendarScreen` handles the panel, tablet and phone layouts.
 - `src/theme/`: colours, fonts, spacing and breakpoints.
 
@@ -20,6 +20,7 @@ There is no Knuten server. External services own the data and each device fetche
 - Calendar links are secrets. Never show a saved link or include one in logs or errors. Throw `CalendarLinkError`, which carries no link.
 - App IDs and Spotify logins are secrets too. Throw `SpotifyError`, which carries neither. Never log answers from Spotify or give them to AI tools, since its terms forbid it.
 - Test with the invented calendars in `src/test-support/ical-fixtures.ts` and the invented Spotify answers in `src/test-support/spotify.ts`.
+- The app runs in Hermes, which lacks some newer JavaScript, such as `toSorted`. The tests and the web build run in engines that have it, so `lib` in `tsconfig.json` stops at ES2022. Before using anything newer, check that the Hermes version in React Native has it.
 - The app must run in Expo Go. Before adding a native module, check that Expo Go includes it.
 - Install Expo and React Native packages with `npx expo install <package>` so that versions match the SDK.
 - `ios/` and `android/` are generated. Configure native behaviour in `app.json`.
@@ -30,7 +31,7 @@ There is no Knuten server. External services own the data and each device fetche
 ## Definition of done
 
 - `pnpm check` passes. It checks for private calendar links and runs formatting, lint, type checking, tests and the web build in parallel.
-- `npx expo-doctor` passes after dependency or `app.json` changes.
+- `pnpm exec expo-doctor` passes after dependency or `app.json` changes. CI runs it then too.
 - UI changes are checked in landscape tablet and phone sizes with `pnpm screenshots`. Add a scene to `scripts/screenshots.mjs` for each new state.
 
 ## Agent skills

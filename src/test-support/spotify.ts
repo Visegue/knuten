@@ -12,10 +12,36 @@ export const connected = {
   },
 };
 
-type Answer = { status?: number; body: unknown };
-const usualAnswers = (): Record<"token" | "me", Answer> => ({
+/** An invented track, shaped like the ones in Spotify's documentation. */
+export const playing = {
+  device: { name: "Köket", type: "Speaker" },
+  is_playing: true,
+  progress_ms: 60_000,
+  currently_playing_type: "track",
+  item: {
+    type: "track",
+    name: "Regn på taket",
+    duration_ms: 200_000,
+    artists: [{ name: "Molnen" }, { name: "Åskan" }],
+    album: {
+      images: [640, 300, 64].map((width) => ({
+        url: `https://i.scdn.co/image/${width}`,
+        width,
+      })),
+    },
+    external_urls: { spotify: "https://open.spotify.com/track/regn" },
+  },
+};
+
+type Answer = {
+  status?: number;
+  body: unknown;
+  headers?: Record<string, string>;
+};
+const usualAnswers = (): Record<"token" | "me" | "player", Answer> => ({
   token: { body: { access_token: "hemlig-at", refresh_token: "ny" } },
   me: { body: { id: "ada", display_name: "Ada" } },
+  player: { body: playing },
 });
 
 /** What Spotify answers, by the last part of the address. */
@@ -23,14 +49,16 @@ export const answers = usualAnswers();
 /** What Spotify has been asked since `fakeSpotify()`. */
 export const requests: { url: string; body: URLSearchParams }[] = [];
 
+const pathOf = (url: string) => new URL(url).pathname;
+
 export const respond: typeof fetch = async (input, init) => {
   const url = String(input);
   requests.push({ url, body: new URLSearchParams(String(init?.body ?? "")) });
-  const name = url.split("/").at(-1) as keyof typeof answers;
-  const { status = 200, body } = answers[name];
-  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
-    status,
-  });
+  const name = pathOf(url).split("/").at(-1) as keyof typeof answers;
+  const { status = 200, body, headers } = answers[name];
+  // A Response with this status refuses to have a body, even an empty one.
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return new Response(status === 204 ? null : text, { status, headers });
 };
 
 /**
@@ -48,7 +76,7 @@ export function holdBack(path: string) {
   const waiting: (() => void)[] = [];
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const response = await respond(input, init);
-    if (String(input).endsWith(path)) {
+    if (pathOf(String(input)).endsWith(path)) {
       await new Promise<void>((resolve) => waiting.push(resolve));
     }
     return response;

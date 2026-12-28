@@ -28,14 +28,38 @@ const connected = JSON.stringify({
   },
 });
 
+const playing = {
+  device: { name: "Köket" },
+  is_playing: true,
+  progress_ms: 60_000,
+  currently_playing_type: "track",
+  item: {
+    name: "Regn på taket",
+    duration_ms: 200_000,
+    artists: [{ name: "Molnen" }, { name: "Åskan" }],
+    album: { images: [{ url: "https://i.scdn.co/image/rain", width: 300 }] },
+    external_urls: { spotify: "https://open.spotify.com/track/rain" },
+  },
+};
+const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+  <rect width="300" height="300" fill="#2F6690" />
+  <rect x="10" y="10" width="280" height="280" fill="none" stroke="#F4D06F" stroke-width="8" />
+  <circle cx="150" cy="150" r="70" fill="#F4D06F" />
+</svg>`;
+
+const player = "api.spotify.com/v1/me/player";
 /** What Spotify answers, by address. Scenes can replace an answer. */
 const usualAnswers = {
   "accounts.spotify.com/api/token": { json: { access_token: "invented" } },
+  [player]: { json: playing },
+  "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
 /**
  * `shows` is a text that is visible once the scene is ready. `spotify` is the
  * saved connection. An answer of null means that Spotify cannot be reached.
+ * `press` is a text to press first. `isWholePage` is false for scenes that show
+ * how much of the screen something takes up.
  */
 const scenes = [
   { name: "start", path: "/", shows: "Maja" },
@@ -80,7 +104,67 @@ const scenes = [
     answers: { "accounts.spotify.com/api/token": null },
     shows: "gick inte att nå",
   },
-];
+  { name: "player-mini", shows: "Regn på taket" },
+  { name: "player-hidden", press: "Dölj", shows: "Visa spelaren" },
+  {
+    name: "player-podcast",
+    answers: {
+      [player]: {
+        json: {
+          ...playing,
+          is_playing: false,
+          currently_playing_type: "episode",
+          item: {
+            name: "Avsnitt 112: Varför luktar det så gott när det har regnat, och vad händer egentligen i marken under tiden?",
+            images: [{ url: "https://i.scdn.co/image/rain", width: 300 }],
+            show: { name: "Väderpodden med Molnen och Åskan" },
+          },
+        },
+      },
+    },
+    shows: "Väderpodden",
+  },
+  {
+    name: "player-ad",
+    answers: {
+      [player]: {
+        json: { ...playing, item: null, currently_playing_type: "ad" },
+      },
+    },
+    shows: "Reklam",
+  },
+  {
+    name: "player-nothing",
+    answers: { [player]: { status: 204 } },
+    shows: "Inget spelas",
+  },
+  {
+    name: "player-offline",
+    answers: { "accounts.spotify.com/api/token": null },
+    shows: "gick inte att nå",
+  },
+  {
+    name: "player-expired",
+    answers: {
+      "accounts.spotify.com/api/token": {
+        status: 400,
+        json: { error: "invalid_grant" },
+      },
+    },
+    shows: "har gått ut",
+  },
+  {
+    name: "player-busy",
+    answers: {
+      [player]: { status: 429, json: {} },
+    },
+    shows: "inte emot fler anrop",
+  },
+].map((scene) =>
+  scene.name.startsWith("player-")
+    ? { path: "/", spotify: connected, isWholePage: false, ...scene }
+    : scene,
+);
 
 const types = {
   ".css": "text/css",
@@ -128,24 +212,31 @@ async function photograph(browser, origin, scene, size) {
         if (!answer) return route.abort();
         return route.fulfill({
           ...answer,
-          headers: { "Access-Control-Allow-Origin": "*" },
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "Authorization, Cache-Control",
+          },
         });
       },
     );
     await page.goto(origin + scene.path);
+    if (scene.press) await page.getByText(scene.press).click();
     await page.getByText(scene.shows).first().waitFor({ timeout: 15_000 });
     await page.evaluate(() => document.fonts.ready);
-    // The app scrolls inside the page, so show everything by making it taller.
-    const height = await page.evaluate(() =>
-      Math.max(
-        window.innerHeight,
-        ...Array.from(
-          document.querySelectorAll("div"),
-          (element) => element.scrollHeight,
+    await page.waitForLoadState("networkidle");
+    if (scene.isWholePage !== false) {
+      // The app scrolls inside the page, so show everything by making it taller.
+      const height = await page.evaluate(() =>
+        Math.max(
+          window.innerHeight,
+          ...Array.from(
+            document.querySelectorAll("div"),
+            (element) => element.scrollHeight,
+          ),
         ),
-      ),
-    );
-    await page.setViewportSize({ ...sizes[size], height });
+      );
+      await page.setViewportSize({ ...sizes[size], height });
+    }
     await page.screenshot({
       path: path.join(output, `${scene.name}-${size}.png`),
       animations: "disabled",

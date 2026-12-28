@@ -2,7 +2,7 @@
 
 En hempanel för familjen. Knuten visar hela familjens dag på en väggfast iPad och ger varje person en egen vy, även i telefonen.
 
-Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Det går att koppla ett Spotify-konto, men spelaren är inte byggd än. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
+Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Kopplar ni ett Spotify-konto visar startsidan vad som spelas. Det går inte att styra musiken än. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
 
 ## Kom igång
 
@@ -67,8 +67,8 @@ Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar,
 
 Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Knuten sparar aldrig historik, beskrivningar eller deltagare. Google förbjuder dessutom iOS att mellanlagra det hämtade svaret, men andra kalendertjänster kan tillåta det. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
 
-Spotifys app-id och inloggning sparas också i nyckelringen. När du kopplar bort kontot raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det.
+Spotifys app-id och inloggning sparas också i nyckelringen. När du kopplar bort kontot raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det. Knuten sparar aldrig låtdata eller omslag, men det är inte bekräftat att iOS låter bli att mellanlagra Spotifys svar om vad som spelas.
 
 ## Licens
 
-MIT
+MIT. Spotifys logotyper i `assets/` tillhör Spotify och omfattas inte av licensen.
