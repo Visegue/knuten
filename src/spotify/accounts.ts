@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { reporting } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
 import { createQueue } from "@/settings/in-order";
+import { tryCode, type Protection } from "./access-code";
 import {
   findDevice,
   requestDevices,
@@ -39,12 +40,15 @@ export type Connection = {
    * account it was chosen for.
    */
   preferredDevice?: (PreferredDevice & { accountId: string }) | null;
+  /** Missing until the family has answered. Removed with the last account. */
+  protection?: Protection;
 };
 
 const noAccounts = {
   accounts: [],
   activeId: null,
   preferredDevice: undefined,
+  protection: undefined,
 };
 export const notConnected: Connection = { appId: null, ...noAccounts };
 
@@ -339,6 +343,29 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
       await save((current) => ({ ...current, playerSize }));
     },
 
+    /** Null when only adults use the device. */
+    chooseCode: (code: string | null) =>
+      save((current) =>
+        current.accounts.length > 0
+          ? { ...current, protection: { code } }
+          : current,
+      ),
+    /** One at a time, and wrong ones are saved before anybody is told. */
+    tryCode: async (code: string) => {
+      let isRight = false;
+      try {
+        await save((current) => {
+          if (!current.protection) return current;
+          const tried = tryCode(current.protection, code, Date.now());
+          ({ isRight } = tried);
+          return { ...current, protection: tried.protection };
+        });
+      } catch (caught) {
+        // Only the count of wrong codes is lost.
+        if (!isRight) throw caught;
+      }
+      return isRight;
+    },
     /** Changes nothing about what plays. */
     setActiveAccount: (id: string) =>
       save((current) =>
@@ -397,6 +424,12 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
         };
       });
       access.delete(id);
+    },
+    /** For those who have forgotten the code. Keeps the family's app ID. */
+    disconnectAll: async () => {
+      removed.push("everything");
+      await save((current) => ({ ...current, ...noAccounts }));
+      access.clear();
     },
     removeAppId: async () => {
       removed.push("everything");

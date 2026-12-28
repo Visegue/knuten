@@ -186,6 +186,14 @@ it("asks for a new approval after a failed login", async () => {
   expect(mockOpen).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the names out of the settings when there is a code", async () => {
+  const protection = { code: "4711" };
+  await writeSpotify(JSON.stringify({ ...connected, protection }));
+  await renderApp("/settings");
+  expect(screen.getByText("Skyddat med kod")).toBeTruthy();
+  expect(screen.queryByText(/Ada/)).toBeNull();
+});
+
 describe("another account", () => {
   const preferredDevice = { id: "koket", name: "Köket", kind: "speaker" };
   const both = {

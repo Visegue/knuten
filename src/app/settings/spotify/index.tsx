@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
+import { StyleSheet, View } from "react-native";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
+import { CodeForm } from "@/components/code-form";
 import {
   Checkbox,
   FormError,
@@ -12,11 +14,14 @@ import { Notice } from "@/components/notice";
 import { openLink } from "@/components/open-link";
 import { useNow } from "@/components/use-now";
 import { Paragraph, Section } from "@/components/prose";
+import { ProtectionSection } from "@/components/protection-section";
 import { SettingsPage } from "@/components/settings-page";
 import { TextButton } from "@/components/text-button";
+import { useIdleTimer } from "@/components/use-idle-timer";
 import { toDayKey } from "@/domain/day";
 import { joinNames } from "@/domain/family";
 import { formatDate } from "@/domain/format";
+import { LOCK_TIME } from "@/spotify/access-code";
 import { MOST_ACCOUNTS } from "@/spotify/accounts";
 import {
   SpotifyError,
@@ -258,8 +263,8 @@ function AccountDetails({
   );
 }
 
-export default function SpotifySettingsScreen() {
-  const { accounts, hasAppId } = useSpotify();
+function SpotifySettings({ onChooseCode }: { onChooseCode: () => void }) {
+  const { accounts, hasAppId, protection } = useSpotify();
   /** Whose login is renewed, by ID, or "add" for another account. */
   const [form, setForm] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -275,13 +280,15 @@ export default function SpotifySettingsScreen() {
     setOutcome(text);
   };
 
+  const question = <ProtectionSection onChoose={onChooseCode} />;
+
   return (
-    <SettingsPage
-      title="Spotify"
-      back={{ label: "Inställningar", href: "/settings" }}
-    >
-      <Notice text="Spotify-delen är tills vidare bara för enheter som vuxna använder. Spotify tillåter inte att barn kommer åt den." />
+    <>
+      {isFirst && (
+        <Notice text="Spotify tillåter inte att barn kommer åt Spotify-delen. När ett konto är kopplat frågar Knuten om barn använder enheten, och då kan ni välja en kod." />
+      )}
       {outcome && !isFirst && <Notice text={outcome} />}
+      {!isFirst && protection === "unanswered" && question}
       {accounts.map((account) => (
         <Fragment key={account.id}>
           <AccountDetails
@@ -330,7 +337,41 @@ export default function SpotifySettingsScreen() {
           />
         </Section>
       )}
+      {!isFirst && protection !== "unanswered" && question}
       {hasAppId && <SavedAppId />}
-    </SettingsPage>
+    </>
   );
 }
+
+/** Asks for the code each time, also when the player is unlocked. */
+export default function SpotifySettingsScreen() {
+  const { protection } = useSpotify();
+  const [isOpen, setIsOpen] = useState(false);
+  const isProtected = protection === "code";
+  const close = useCallback(() => setIsOpen(false), []);
+  const open = useCallback(() => setIsOpen(true), []);
+  const touched = useIdleTimer(isProtected && isOpen, LOCK_TIME, close);
+
+  return (
+    <View
+      onStartShouldSetResponderCapture={() => {
+        touched();
+        return false;
+      }}
+      style={styles.page}
+    >
+      <SettingsPage
+        title="Spotify"
+        back={{ label: "Inställningar", href: "/settings" }}
+      >
+        {isProtected && !isOpen ? (
+          <CodeForm onRight={open} />
+        ) : (
+          <SpotifySettings onChooseCode={open} />
+        )}
+      </SettingsPage>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ page: { flex: 1 } });

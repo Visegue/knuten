@@ -12,6 +12,8 @@ export const connected = {
   appId: APP_ID,
   accounts: [ada],
   activeId: ada.id,
+  /** Only adults use the device. */
+  protection: { code: null },
 };
 /** A second account. */
 export const bo = { ...ada, id: "bo", name: "Bo", refreshToken: "bos" };

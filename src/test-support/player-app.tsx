@@ -6,6 +6,8 @@ import { CalendarProvider } from "@/calendar/calendar-provider";
 import { sampleFamily } from "@/calendar/sample-calendar-source";
 import { SpotifyProvider } from "@/spotify/spotify-provider";
 import FamilyScreen from "../app/index";
+import SpotifySettingsScreen from "../app/settings/spotify/index";
+import UnlockScreen from "../app/unlock";
 import { flush, playing, requests } from "./spotify";
 
 const calendar = {
@@ -13,7 +15,7 @@ const calendar = {
   refresh: async () => ({ events: [], failures: [] }),
 };
 
-export async function renderApp() {
+export async function renderApp(initialUrl = "/") {
   await renderRouter(
     {
       _layout: () => (
@@ -24,8 +26,10 @@ export async function renderApp() {
         </CalendarProvider>
       ),
       index: FamilyScreen,
+      unlock: UnlockScreen,
+      "settings/spotify/index": SpotifySettingsScreen,
     },
-    { initialUrl: "/" },
+    { initialUrl },
   );
   await flush();
 }

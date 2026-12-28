@@ -70,7 +70,8 @@ export function AccountSwitcher({ active }: { active: ConnectedAccount }) {
                 accessibilityLabel={`Visa ${name}`}
                 accessibilityState={{ checked: isActive }}
                 aria-checked={isActive}
-                onPress={isActive ? undefined : () => void choose(id)}
+                // Also the active one, since another choice may be under way.
+                onPress={() => void choose(id)}
                 style={[styles.account, isActive && styles.accountActive]}
               >
                 {isActive && (

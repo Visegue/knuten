@@ -54,6 +54,7 @@ export const pages = [
   "/settings/spotify/guide",
   "/settings/spotify/terms",
   "/settings/troubleshooting",
+  "/unlock",
 ] as const;
 
 /** Which calendar it was, by its place in the settings and not by its name. */

@@ -20,6 +20,7 @@ const now = new Date("2026-03-18T07:30:00+01:00");
 
 const connection = {
   appId: "0123456789abcdef0123456789abcdef",
+  protection: { code: null },
   account: {
     id: "ada",
     name: "Ada",
@@ -34,9 +35,9 @@ const largeWithPreferred = JSON.stringify({
   playerSize: "large",
   preferredDevice: { id: "living-room", name: "Vardagsrummet", kind: "tv" },
 });
-const { account } = connection;
+const { account, ...withoutAccount } = connection;
 const several = {
-  appId: connection.appId,
+  ...withoutAccount,
   accounts: [
     account,
     {
@@ -49,6 +50,13 @@ const several = {
   ],
   activeId: "ada",
   playerSize: "large",
+};
+const unanswered = { ...several, protection: undefined, playerSize: "mini" };
+const locked = { ...several, protection: { code: "4711" } };
+/** Three wrong codes just now. */
+const waiting = {
+  ...locked,
+  protection: { code: "4711", failures: 3, retryAt: now.getTime() + 60_000 },
 };
 const kitchen = {
   id: "kitchen",
@@ -232,6 +240,46 @@ const scenes = [
     path: "/settings/spotify",
     spotify: JSON.stringify(several),
     shows: "Fler konton",
+  },
+  {
+    name: "code-question",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(unanswered),
+    shows: "Använder barn den här enheten?",
+  },
+  {
+    name: "code-choose",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(unanswered),
+    press: "Välj en kod",
+    shows: "Spara koden",
+  },
+  {
+    name: "code-settings-locked",
+    path: "/settings/spotify",
+    spotify: JSON.stringify(locked),
+    shows: "Lås upp",
+  },
+  {
+    name: "code-player-question",
+    path: "/",
+    spotify: JSON.stringify(unanswered),
+    shows: "Använder barn den här enheten?",
+    isWholePage: false,
+  },
+  {
+    name: "code-player-locked",
+    path: "/",
+    spotify: JSON.stringify(locked),
+    shows: "Visa spelaren",
+    isWholePage: false,
+  },
+  {
+    name: "code-unlock",
+    path: "/",
+    spotify: JSON.stringify(waiting),
+    press: "Visa spelaren",
+    shows: "Fel kod för många gånger",
   },
   {
     name: "spotify-login-again",

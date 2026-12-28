@@ -33,6 +33,22 @@ type SpotifyState = {
   /** The active one, which the player shows and controls. */
   account: ConnectedAccount | null;
   setActiveAccount: (id: string) => Promise<void>;
+  /** Whether the family has chosen a code, or says that only adults are here. */
+  protection: "unanswered" | "adults" | "code";
+  /** Nothing about the music or the accounts may be shown while it is. */
+  isLocked: boolean;
+  /** Null when only adults use the device. A new code locks the player. */
+  chooseCode: (code: string | null) => Promise<void>;
+  /** Whether it is the right one. Unlocks nothing by itself. */
+  tryCode: (code: string) => Promise<boolean>;
+  /** Too many wrong codes. In milliseconds since 1970. */
+  codeRetryAt: number | null;
+  /** Until it is locked again or the app is closed. */
+  unlockPlayer: () => void;
+  lockPlayer: () => void;
+  /** For those who have forgotten the code. */
+  disconnectAll: () => Promise<void>;
+  /** The size to show, which is hidden while the player is locked. */
   playerSize: PlayerSize;
   setPlayerSize: (playerSize: PlayerSize) => Promise<void>;
   /** Used when the account does not play anywhere. */
@@ -66,7 +82,20 @@ const SpotifyContext = createContext<SpotifyState | null>(null);
 export function SpotifyProvider({ children }: { children: ReactNode }) {
   const [connection, show] = useState(notConnected);
   const { appId, accounts, activeId } = connection;
-  const { playerSize = "mini", preferredDevice = null } = connection;
+  const { preferredDevice = null } = connection;
+  const { playerSize: chosenSize = "mini" } = connection;
+  const { code, retryAt: codeRetryAt = null } = connection.protection ?? {};
+  // Anything unexpected counts as no answer, which does not show the music.
+  const protection: SpotifyState["protection"] =
+    code === null ? "adults" : typeof code === "string" ? "code" : "unanswered";
+  // In memory only, so a restart locks the player.
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const isLocked = protection === "code" && !isUnlocked;
+  const playerSize = isLocked
+    ? "hidden"
+    : protection === "unanswered" && chosenSize === "large"
+      ? "mini"
+      : chosenSize;
   const [actions] = useState(() => createActions(show));
 
   useEffect(() => {
@@ -81,6 +110,23 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
     void showSaved();
   }, []);
 
+  const locking = useMemo(
+    () => ({
+      chooseCode: async (next: string | null) => {
+        setIsUnlocked(false);
+        await actions.chooseCode(next);
+      },
+      unlockPlayer: () => {
+        setIsUnlocked(true);
+        // Somebody asked to see it.
+        if (chosenSize === "hidden") {
+          void actions.setPlayerSize("mini").catch(() => undefined);
+        }
+      },
+      lockPlayer: () => setIsUnlocked(false),
+    }),
+    [actions, chosenSize],
+  );
   const forActive = useMemo(
     () => actions.forAccount(activeId),
     [actions, activeId],
@@ -94,6 +140,10 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
     return {
       ...actions,
       ...forActive,
+      ...locking,
+      protection,
+      isLocked,
+      codeRetryAt,
       hasAppId: appId !== null,
       accounts: known,
       account: known.find(({ id }) => id === activeId) ?? null,
@@ -103,6 +153,10 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
   }, [
     actions,
     forActive,
+    locking,
+    protection,
+    isLocked,
+    codeRetryAt,
     appId,
     accounts,
     activeId,

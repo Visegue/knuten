@@ -44,7 +44,7 @@ Varje familj behöver ett eget app-id från Spotify. Den som skapar det behöver
 3. Kopiera **Client ID**, öppna Inställningar i Knuten och välj **Koppla ett Spotify-konto**. **Client secret** behövs inte.
 4. Ska någon annans konto användas lägger du till det under **User Management**. Det går att lägga till högst fem.
 
-Samma guide finns i appen. Kopplingen fungerar bara på iPad och iPhone. Inloggningen måste göras om var sjätte månad. Spotify-delen är tills vidare bara för enheter som vuxna använder.
+Samma guide finns i appen. Kopplingen fungerar bara på iPad och iPhone. Inloggningen måste göras om var sjätte månad. Spotify tillåter inte att barn kommer åt Spotify-delen. När det första kontot är kopplat frågar Knuten därför om barn använder enheten, och då kan ni välja en kod som låser spelaren.
 
 ## Kommandon
 
@@ -67,7 +67,7 @@ Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar,
 
 Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Knuten sparar aldrig historik, beskrivningar eller deltagare. Google förbjuder dessutom iOS att mellanlagra det hämtade svaret, men andra kalendertjänster kan tillåta det. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
 
-Spotifys app-id och inloggning sparas också i nyckelringen. Där sparas också den förvalda uppspelningsenheten, tills kontot den valdes för kopplas bort. När du kopplar bort ett konto raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det. Knuten sparar aldrig låtdata eller omslag, men det är inte bekräftat att iOS låter bli att mellanlagra Spotifys svar om vad som spelas.
+Spotifys app-id och inloggning sparas också i nyckelringen. Där sparas också den förvalda uppspelningsenheten, tills kontot den valdes för kopplas bort. När du kopplar bort ett konto raderas allt om det från enheten, medan familjens app-id finns kvar tills du tar bort det. Koden för spelaren sparas också där och försvinner med det sista kontot. Har ni glömt den kan ni koppla bort alla konton och börja om. Knuten sparar aldrig låtdata eller omslag, men det är inte bekräftat att iOS låter bli att mellanlagra Spotifys svar om vad som spelas.
 
 När något oväntat går fel sparar Knuten tekniska uppgifter i en fellogg på enheten: när och var i appen det hände, feltyp, felkoder, funktionsnamn, svarstid och storlek, HTTP-status samt versionerna av Knuten och iOS. Namn, händelser, kalenderadresser, inloggningar och låtar sparas aldrig, och från Spotify sparas bara HTTP-status. Loggen är högst 1 MB, ingår inte i säkerhetskopior och kan raderas av iOS vid platsbrist. Den lämnar bara enheten om du själv kopierar eller delar den under **Inställningar**, **Felsökning**. Där kan du också rensa den.
 
