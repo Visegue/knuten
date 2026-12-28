@@ -7,9 +7,16 @@ type Props = {
   onPress: () => void;
   isDestructive?: boolean;
   isOnDark?: boolean;
+  maxFontSizeMultiplier?: number;
 };
 
-export function TextButton({ label, onPress, isDestructive, isOnDark }: Props) {
+export function TextButton({
+  label,
+  onPress,
+  isDestructive,
+  isOnDark,
+  maxFontSizeMultiplier,
+}: Props) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -17,6 +24,7 @@ export function TextButton({ label, onPress, isDestructive, isOnDark }: Props) {
       style={styles.button}
     >
       <Text
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
         style={[
           styles.label,
           isDestructive && styles.destructive,

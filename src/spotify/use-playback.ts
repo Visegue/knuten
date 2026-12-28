@@ -67,9 +67,10 @@ export function usePlayback(): PlaybackState {
         failures += 1;
         const { problem, retryAt = null } =
           caught instanceof SpotifyError ? caught : new SpotifyError("failed");
-        delay = retryAt
-          ? Math.max(1000, retryAt.getTime() - Date.now())
-          : Math.min(PLAYING_INTERVAL * 2 ** (failures - 1), LONGEST_RETRY);
+        delay = Math.max(
+          Math.min(PLAYING_INTERVAL * 2 ** (failures - 1), LONGEST_RETRY),
+          retryAt ? retryAt.getTime() - Date.now() : 0,
+        );
         // One short interruption is not worth replacing the music with an error.
         const isBrief =
           failures === 1 &&

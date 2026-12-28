@@ -23,9 +23,9 @@ The [terms](https://developer.spotify.com/terms) let AI tools read Spotify's doc
 | `403` from `/me`            | The account is missing from the app's [user list](https://developer.spotify.com/documentation/web-api/concepts/user-management). Logging in still works then |
 | `403` from a player command | The command was refused. Pressing play twice gave this once, perhaps because music was already playing. Read the state again                                 |
 | `429`                       | [Too many requests](https://developer.spotify.com/documentation/web-api/concepts/rate-limits). Wait for `Retry-After`                                        |
-| `429` with `QUOTA_EXCEEDED` | The quota is used up. Do not retry automatically. `Retry-After` can be much longer                                                                           |
+| `429` with `QUOTA_EXCEEDED` | The quota is used up. Ask nothing more until `Retry-After` has passed, which can take much longer                                                            |
 
-Spotify does not publish how many requests are allowed. Knuten asks what is playing every 10 seconds while music plays, when a track ends, and every 30 seconds otherwise. It only asks while the mini player is shown, so nothing is fetched when it is hidden, another page is open or the app is in the background. A `Retry-After` holds for the whole app until the time has passed, whatever is shown or pressed.
+Spotify does not publish how many requests are allowed. Knuten asks what is playing every 10 seconds while music plays, when a track ends, and every 30 seconds otherwise. It only asks while the mini player is shown, so nothing is fetched when it is hidden, another page is open or the app is in the background. A `Retry-After` holds for everything Knuten asks with the same app ID, whatever is shown or pressed. It is forgotten when the app is closed.
 
 ## Accounts and devices
 

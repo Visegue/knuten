@@ -68,12 +68,30 @@ async function load(): Promise<Connection> {
 const RENEWAL_MARGIN = 60_000;
 
 function createActions(show: Dispatch<SetStateAction<Connection>>) {
+  /**
+   * A new refresh token that could not be saved. The saved one no longer works,
+   * so the new one is used in its place and saved with the next change.
+   */
+  let unsaved: { replaces: string; refreshToken: string } | null = null;
+
+  const read = async (): Promise<Connection> => {
+    const connection = await load();
+    const { account } = connection;
+    if (!account || account.refreshToken !== unsaved?.replaces) {
+      return connection;
+    }
+    const { refreshToken } = unsaved;
+    return { ...connection, account: { ...account, refreshToken } };
+  };
+
   const inOrder = createQueue();
   const save = (change: (current: Connection) => Connection) =>
     inOrder(async () => {
-      const next = change(await load());
+      const next = change(await read());
       await writeSpotify(JSON.stringify(next));
-      show(next);
+      unsaved = null;
+      // A chosen size that could not be saved still counts until the app closes.
+      show(({ playerSize = next.playerSize }) => ({ ...next, playerSize }));
     });
 
   /** Counts removals, so that a login under way cannot undo one. */
@@ -85,11 +103,29 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
 
   /** In memory only. Used for as long as its refresh token is the saved one. */
   let access: Awaited<ReturnType<typeof renewLogin>> | null = null;
-  /** Survives changes of size, page and account, as the limit does. */
-  let waitUntil: Date | null = null;
+  /** The limit belongs to the app ID, whatever is shown and asked for. */
+  let limit: { appId: string; retryAt: Date } | null = null;
+
+  /** Asks Spotify nothing for as long as it has told Knuten to wait. */
+  const withinLimit = async <Result,>(
+    appId: string,
+    ask: () => Promise<Result>,
+  ): Promise<Result> => {
+    if (limit?.appId === appId && limit.retryAt.getTime() > Date.now()) {
+      throw new SpotifyError("busy", limit.retryAt);
+    }
+    try {
+      return await ask();
+    } catch (caught) {
+      if (caught instanceof SpotifyError && caught.retryAt) {
+        limit = { appId, retryAt: caught.retryAt };
+      }
+      throw caught;
+    }
+  };
 
   const isStillConnected = async ({ loggedInAt }: SpotifyAccount) =>
-    (await load()).account?.loggedInAt === loggedInAt;
+    (await read()).account?.loggedInAt === loggedInAt;
 
   const renew = async (
     appId: string,
@@ -107,12 +143,14 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
       const renewed = await current.result;
       const { accessToken, refreshToken } = renewed;
       if (refreshToken !== account.refreshToken) {
-        await save((latest) =>
-          // The account may have been disconnected or replaced in the meantime.
-          latest.account?.refreshToken === account.refreshToken
-            ? { ...latest, account: { ...latest.account, refreshToken } }
-            : latest,
-        );
+        const { replaces } =
+          unsaved?.refreshToken === account.refreshToken
+            ? unsaved
+            : { replaces: account.refreshToken };
+        unsaved = { replaces, refreshToken };
+        // Reading replaces the token, unless the account is no longer there.
+        // The login works for now even if this fails.
+        await save((latest) => latest).catch(() => undefined);
       }
       if (await isStillConnected(account)) access = renewed;
       return accessToken;
@@ -123,10 +161,10 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
 
   /** Makes a request for the account, with a new access token if needed. */
   const asAccount = async <Result,>(
+    appId: string,
+    account: SpotifyAccount,
     ask: (accessToken: string) => Promise<Result>,
   ): Promise<Result> => {
-    const { appId, account } = await load();
-    if (!appId || !account) throw new SpotifyError("interrupted");
     const checkAccount = async () => {
       if (!(await isStillConnected(account))) {
         throw new SpotifyError("interrupted");
@@ -134,7 +172,7 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
     };
     const askWithNewToken = async () => {
       // The refresh token may have been replaced since the account was read.
-      const latest = (await load()).account ?? account;
+      const latest = (await read()).account ?? account;
       const accessToken = await renew(appId, latest);
       await checkAccount();
       return ask(accessToken);
@@ -167,33 +205,27 @@ function createActions(show: Dispatch<SetStateAction<Connection>>) {
       await save((current) => ({ ...current, playerSize }));
     },
     fetchPlayback: async (signal: AbortSignal) => {
-      if (waitUntil && waitUntil.getTime() > Date.now()) {
-        throw new SpotifyError("busy", waitUntil);
-      }
-      try {
-        return await asAccount((accessToken) =>
+      const { appId, account } = await read();
+      if (!appId || !account) throw new SpotifyError("interrupted");
+      return withinLimit(appId, () =>
+        asAccount(appId, account, (accessToken) =>
           requestPlayback(accessToken, signal),
-        );
-      } catch (caught) {
-        if (caught instanceof SpotifyError && caught.retryAt) {
-          waitUntil = caught.retryAt;
-        }
-        throw caught;
-      }
+        ),
+      );
     },
     connect: async (input?: string) => {
       const removalsBefore = removals;
-      const appId = normalizeAppId(input ?? (await load()).appId ?? "");
-      const account = await logIn(appId);
+      const appId = normalizeAppId(input ?? (await read()).appId ?? "");
+      const account = await withinLimit(appId, () => logIn(appId));
       await save((current) => {
         if (removals !== removalsBefore) throw new SpotifyError("interrupted");
         return { ...current, appId, account };
       });
     },
     checkLogin: async () => {
-      const { appId, account } = await load();
+      const { appId, account } = await read();
       if (!appId || !account) return;
-      await renew(appId, account);
+      await withinLimit(appId, () => renew(appId, account));
     },
     disconnect: async () => {
       removals += 1;

@@ -73,6 +73,8 @@ function NowPlaying({
     >
       {artwork && (
         <Artwork
+          // The old artwork would otherwise stay until the new one has loaded.
+          key={artwork}
           source={artwork}
           // iOS would otherwise keep every artwork on the device.
           cachePolicy="none"
@@ -97,7 +99,7 @@ function NowPlaying({
             {subtitle}
           </Text>
         )}
-        <View style={styles.source}>
+        <View style={[styles.source, !isTablet && styles.sourceWithIcon]}>
           {!isTablet && <SpotifyLogo isIcon />}
           <Text
             maxFontSizeMultiplier={LARGEST_TEXT}
@@ -135,7 +137,12 @@ function Message({
           {text}
         </Text>
         {action && (
-          <TextButton isOnDark label={action.label} onPress={action.onPress} />
+          <TextButton
+            isOnDark
+            label={action.label}
+            maxFontSizeMultiplier={LARGEST_TEXT}
+            onPress={action.onPress}
+          />
         )}
       </View>
     </View>
@@ -258,9 +265,8 @@ export function Player({ account }: { account: ConnectedAccount }) {
   return (
     <View style={[styles.mini, edges]}>
       <MiniPlayer
-        // A new login starts over, so it never shows another account's music.
-        // The same goes for trying again.
-        key={`${account.loggedInAt} ${attempt}`}
+        // Trying again starts over.
+        key={attempt}
         account={account}
         retry={() => setAttempt(attempt + 1)}
       />
@@ -342,6 +348,8 @@ const styles = StyleSheet.create({
     columnGap: spacing.sm + spacing.xs,
     flexDirection: "row",
   },
+  // With the gap between the texts, this is half the height of the icon.
+  sourceWithIcon: { marginTop: 10 },
   details: {
     color: colors.onPlayerMuted,
     flexShrink: 1,

@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { Slot, router } from "expo-router";
+import { Stack, router } from "expo-router";
+import { useState } from "react";
 import { renderRouter } from "expo-router/testing-library";
 import { AppState, Linking, Text } from "react-native";
 
@@ -35,8 +36,26 @@ const calendar = {
 };
 
 function SpotifySettings() {
-  const { disconnect } = useSpotify();
-  return <Text onPress={() => void disconnect()}>Koppla bort</Text>;
+  const { checkLogin, connect, disconnect, fetchPlayback } = useSpotify();
+  const [outcome, setOutcome] = useState("");
+  // Returns nothing, since pressing would otherwise wait for the answer.
+  const tell = (action: () => Promise<unknown>) => () => {
+    setOutcome("");
+    void action().then(
+      () => setOutcome("Lyckades"),
+      (error) => setOutcome(String(error)),
+    );
+  };
+  const { signal } = new AbortController();
+  return (
+    <>
+      <Text onPress={() => void disconnect()}>Koppla bort</Text>
+      <Text onPress={tell(checkLogin)}>Kontrollera</Text>
+      <Text onPress={tell(() => connect())}>Koppla</Text>
+      <Text onPress={tell(() => fetchPlayback(signal))}>Hämta</Text>
+      <Text>{outcome}</Text>
+    </>
+  );
 }
 
 async function renderApp() {
@@ -45,7 +64,7 @@ async function renderApp() {
       _layout: () => (
         <CalendarProvider source={calendar} family={sampleFamily}>
           <SpotifyProvider>
-            <Slot />
+            <Stack />
           </SpotifyProvider>
         </CalendarProvider>
       ),
@@ -113,9 +132,10 @@ it("shows what is playing and opens it in Spotify", async () => {
 it("does not let iOS keep the answer or the artwork", async () => {
   const fetch = jest.mocked(globalThis.fetch);
   await renderApp();
-  const [, init] = fetch.mock.calls.find(([url]) =>
+  const [url, init] = fetch.mock.calls.find(([url]) =>
     String(url).includes("me/player"),
   )!;
+  expect(String(url)).toContain("additional_types=track,episode");
   expect(init?.headers).toMatchObject({ "Cache-Control": "no-store" });
   const tree = JSON.stringify(screen.toJSON());
   expect(tree).toContain("https://i.scdn.co/image/300");
@@ -148,6 +168,38 @@ it("uses the chosen size even if it cannot be saved", async () => {
     .mockRejectedValue(new Error("keychain"));
   await press("Dölj");
   expect(screen.getByText("Visa spelaren")).toBeTruthy();
+
+  // Saving something else does not bring back the old size.
+  jest.restoreAllMocks();
+  fakeSpotify();
+  answers.token = { body: { access_token: "at", refresh_token: "nyare" } };
+  await act(async () => router.push("/settings/spotify"));
+  await press("Kontrollera");
+  await act(async () => router.dismissTo("/"));
+  expect(screen.getByText("Visa spelaren")).toBeTruthy();
+});
+
+it("keeps a new refresh token that could not be saved", async () => {
+  const write = jest
+    .spyOn(jest.requireMock("@/settings/device-storage"), "writeSpotify")
+    .mockRejectedValue(new Error("keychain"));
+  await renderApp();
+  expect(showsTrack()).toBe(true);
+  const renewWith = async (refreshToken: string) => {
+    answers.token = {
+      body: { access_token: "hemlig-at", refresh_token: refreshToken },
+    };
+    jest.setSystemTime(Date.now() + 60 * 60_000);
+    await wait(PLAYING_INTERVAL);
+  };
+  await renewWith("nyare");
+  write.mockRestore();
+  await renewWith("nyast");
+  expect(
+    requests.flatMap(({ body }) => body.get("refresh_token") ?? []),
+  ).toEqual(["gammal", "ny", "nyare"]);
+  const saved = JSON.parse((await readSpotify())!);
+  expect(saved.account.refreshToken).toBe("nyast");
 });
 
 it("follows the music with one access token", async () => {
@@ -214,6 +266,30 @@ it("asks nothing while another page is open", async () => {
   await act(async () => router.push("/settings/spotify"));
   await wait(10 * IDLE_INTERVAL);
   expect(asked("/player")).toBe(1);
+  await act(async () => router.dismissTo("/"));
+  await flush();
+  expect(asked("/player")).toBe(2);
+  expect(showsTrack()).toBe(true);
+});
+
+it("drops an answer that arrives in the background", async () => {
+  const release = holdBack("/player");
+  await renderApp();
+  await changeAppState("background");
+  await release();
+  expect(showsTrack()).toBe(false);
+  await wait(10 * IDLE_INTERVAL);
+  expect(asked("/player")).toBe(1);
+});
+
+it("asks nothing when it starts in the background", async () => {
+  const { currentState } = AppState;
+  AppState.currentState = "background";
+  await renderApp();
+  AppState.currentState = currentState;
+  expect(requests).toHaveLength(0);
+  await changeAppState("active");
+  expect(showsTrack()).toBe(true);
 });
 
 it("waits as long as Spotify says, even if the player is shown again", async () => {
@@ -235,6 +311,31 @@ it("waits as long as Spotify says, even if the player is shown again", async () 
   await wait(1000);
   expect(asked("/player")).toBe(2);
   expect(showsTrack()).toBe(true);
+});
+
+it("asks nothing else either while it has to wait", async () => {
+  answers.token = { status: 429, body: {}, headers: { "Retry-After": "300" } };
+  await renderApp();
+  await press("Dölj");
+  await press("Visa spelaren");
+  await act(async () => router.push("/settings/spotify"));
+  await press("Kontrollera");
+  expect(screen.getByText(/busy/)).toBeTruthy();
+  await press("Koppla");
+  expect(screen.getByText(/busy/)).toBeTruthy();
+  expect(requests).toHaveLength(1);
+});
+
+it("waits longer each time when Spotify gives no useful time", async () => {
+  answers.player = { status: 429, body: {}, headers: { "Retry-After": "0" } };
+  await renderApp();
+  await wait(PLAYING_INTERVAL - 1);
+  expect(asked("/player")).toBe(1);
+  await wait(1);
+  await wait(PLAYING_INTERVAL);
+  expect(asked("/player")).toBe(2);
+  await wait(PLAYING_INTERVAL);
+  expect(asked("/player")).toBe(3);
 });
 
 it("waits an hour when the quota is used up and no time is given", async () => {
@@ -296,14 +397,11 @@ it("drops an answer about an account that has been disconnected", async () => {
   await renderApp();
   await act(async () => router.push("/settings/spotify"));
   const release = holdBack("/player");
-  await act(async () => router.dismissTo("/"));
-  await flush();
-  expect(asked("/player")).toBe(2);
-  await act(async () => router.push("/settings/spotify"));
+  await press("Hämta");
   await press("Koppla bort");
   await release();
+  expect(screen.getByText(/interrupted/)).toBeTruthy();
   await act(async () => router.dismissTo("/"));
-  expect(showsTrack()).toBe(false);
   expect(screen.queryByText("Dölj")).toBeNull();
   expect(JSON.parse((await readSpotify())!)).toEqual({
     appId: APP_ID,
