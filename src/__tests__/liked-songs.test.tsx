@@ -249,6 +249,59 @@ describe("the source that Spotify names", () => {
     expect(row("Gillade låtar")).not.toBeSelected();
   });
 
+  it("is not what somebody just chose on a phone", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    // Still the one from the phone, which has played for a while.
+    const other = named("Snö i april", 30_000);
+    answers.player = playingFrom(other, "spotify:playlist:fredag");
+    await wait(300);
+    answers.player = playingFrom(named("Vind i håret"), SOURCE);
+    await wait(700);
+    await wait(10_000);
+    expect(row("Gillade låtar")).toBeSelected();
+    expect(row("Fredagsmys")).not.toBeSelected();
+  });
+
+  it("is learned when the music had stopped", async () => {
+    answers.player = playingFrom({ ...playing, progress_ms: 199_000 }, SOURCE);
+    await renderApp();
+    answers.player = nothing;
+    await wait(10_000);
+    await wait(60_000);
+    await push("Spela Gillade låtar");
+    answers.player = playingFrom(nextTrack, SOURCE);
+    await settle();
+    expect(row("Gillade låtar")).toBeSelected();
+  });
+
+  it("is learned although somebody goes to another place in the track", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    await fireEvent(
+      screen.getByLabelText("Tid i låten"),
+      "accessibilityAction",
+      { nativeEvent: { actionName: "increment" } },
+    );
+    await flush();
+    answers.player = playingFrom({ ...nextTrack, progress_ms: 10_000 }, SOURCE);
+    await settle();
+    expect(row("Gillade låtar")).toBeSelected();
+  });
+
+  it("gives no error after a playlist in between that starts the same track", async () => {
+    answers.player = playingFrom({ ...playing, progress_ms: 0 }, SOURCE);
+    await renderApp();
+    await push("Spela Gillade låtar");
+    await push("Spela Fredagsmys");
+    await push("Spela Gillade låtar");
+    answers.player = playingFrom({ ...playing, progress_ms: 200 }, SOURCE);
+    await settle();
+    expect(screen.queryByText(/gick inte att starta/)).toBeNull();
+  });
+
   it("gives no error when they were paused at the very start", async () => {
     const paused = { ...playing, is_playing: false, progress_ms: 0 };
     answers.player = playingFrom(paused, SOURCE);

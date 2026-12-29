@@ -256,7 +256,7 @@ export function createFollower(
   ): LikedStart => {
     // Pressing several times is still one start.
     if (last?.uri === uri && expected.likedStart) return expected.likedStart;
-    const { position, duration, readAt, isPlaying } = heard ?? {};
+    const { position, duration, readAt, isPlaying } = known ?? {};
     const isTimed = isPlaying && position != null && duration != null;
     return {
       uri,
@@ -280,12 +280,11 @@ export function createFollower(
     if (isKnown && attempt < SETTLING.length) return;
     const now = Date.now();
     // The liked songs can have played before too, and then the track is new.
-    const isNew =
-      !isMixed &&
-      position !== null &&
-      position <= now - at + MOST_AHEAD &&
-      (endsAt === null || now < endsAt);
-    if (context !== uri && (context !== before || isNew)) {
+    const isNew = position !== null && position <= now - at + MOST_AHEAD;
+    const isRestart = isNew && !isMixed && (endsAt === null || now < endsAt);
+    // Something that has played for longer was started by somebody else.
+    const canBeOther = isNew || position === null || expected.sought;
+    if (context !== uri && (context === before ? isRestart : canBeOther)) {
       likedSource = { source: context, uri };
     }
   };
@@ -329,6 +328,14 @@ export function createFollower(
     const { playlist, replaced = [], isPlaying, otherThan } = expected;
     if (!playlist || !isPlaying) return false;
     if (!playback?.isPlaying) return true;
+    // The liked songs can have played before too, and cannot be told from it.
+    const { likedStart } = expected;
+    const isUncertain =
+      isLikedSongs(playlist.uri) &&
+      likedStart?.isMixed &&
+      likedStart.before === playback.context &&
+      !ordinary.has(playback.context ?? "");
+    if (isUncertain) return false;
     const { uri, track } = playlist;
     if (
       !isStarted(playlist, playback) &&
