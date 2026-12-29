@@ -97,6 +97,8 @@ type Expected = {
   playlist?: PlaylistCommand | undefined;
   /** What was chosen just before it, which can still show in the answers. */
   replaced?: PlaylistCommand[];
+  /** The last start of the liked songs, also when something was pressed after. */
+  likedStart?: { uri: string; at: number; before: string | null } | undefined;
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
   /** The earliest place gone to since the last answer that agreed. */
@@ -203,6 +205,8 @@ export function createFollower(
    * liked songs. Found out when they start, and kept in memory only.
    */
   let likedSource: { source: string; uri: string } | null = null;
+  /** Playlists started from here, which are never the liked songs. */
+  const ordinary = new Set<string>();
   /** Null when stopped. Aborted when its answer is not wanted any more. */
   let latest: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout>;
@@ -232,21 +236,18 @@ export function createFollower(
   };
 
   /** Finds out which source Spotify names for the liked songs. */
-  const learnLikedSource = (playback: Playback) => {
-    const { context } = playback;
-    const { playlist, replaced = [], otherThan } = expected;
-    if (!playlist || !isLikedSongs(playlist.uri)) return;
-    if (!playback.isPlaying || !context || context === playlist.uri) return;
-    // An answer about what was chosen before.
-    if (replaced.some(({ uri }) => uri === context)) return;
-    const { uri, track } = playlist;
-    const hasJumped =
-      track !== undefined &&
-      isSameTrack(track, playback) &&
-      (!otherThan || !isSameTrack(track, otherThan));
-    // The liked songs can have played before too.
-    if (context === otherThan?.context && !hasJumped) return;
-    likedSource = { source: context, uri };
+  const learnLikedSource = ({ isPlaying, context, position }: Playback) => {
+    const { likedStart, skips } = expected;
+    if (!likedStart || !isPlaying || !context || ordinary.has(context)) return;
+    const { uri, at, before } = likedStart;
+    // The liked songs can have played before too, and then the track is new.
+    const isNew =
+      skips === undefined &&
+      position !== null &&
+      position <= Date.now() - at + MOST_AHEAD;
+    if (context !== uri && (context !== before || isNew)) {
+      likedSource = { source: context, uri };
+    }
   };
 
   /** Names the liked songs as Knuten does, once their source is known. */
@@ -272,14 +273,13 @@ export function createFollower(
     if (playlist && playlist.uri !== playback.context) {
       // The source of the liked songs is not always known.
       const isUnknown =
-        isLikedSongs(playlist.uri) &&
-        !expected.replaced?.some(({ uri }) => uri === playback.context);
+        isLikedSongs(playlist.uri) && !ordinary.has(playback.context ?? "");
       if (!isUnknown) return false;
     }
     // Another track from the same list can be one that was chosen before.
     if (playlist?.track && !isSameTrack(playlist.track, playback)) return false;
     // Without a skip before it, another track has already taken over.
-    if (sought && (otherThan || isSameTrack(sought, playback))) {
+    if (sought && (otherThan || sought.link === playback.link)) {
       const actual = positionAt(playback, Date.now()) ?? 0;
       const wanted = positionAt(sought, Date.now()) ?? 0;
       if (actual < wanted - MOST_BEHIND) return false;
@@ -303,8 +303,6 @@ export function createFollower(
     if (!otherThan || hasChanged(playback, otherThan)) return false;
     // The same track can have started over without showing it.
     const isOther = track !== undefined && !isSameTrack(track, otherThan);
-    // Without a known source, all there is to go on is the track.
-    if (track && !isOther && isLikedSongs(uri)) return false;
     return uri !== playback.context || isOther;
   };
 
@@ -525,7 +523,8 @@ export function createFollower(
     },
     /**
      * Forgets the music, so that nothing outdated is shown at the next start.
-     * A playlist goes on waiting, since the way to its device can be to open
+     * What Knuten has learned about the sources is kept in memory, and a
+     * playlist goes on waiting, since the way to its device can be to open
      * Spotify there.
      */
     stop() {
@@ -580,7 +579,10 @@ export function createFollower(
         };
       } else if (command.type === "playlist") {
         const { device, uri } = command;
-        // It is a playlist of its own after all.
+        const before = heard?.context ?? null;
+        const isLiked = isLikedSongs(uri);
+        if (!isLiked) ordinary.add(uri);
+        // It was a playlist of its own after all.
         if (uri === likedSource?.source) likedSource = null;
         const { replaced = [], playlist: last } = expected;
         const steps = expected.skips ?? (expected.playlist ? 1 : 0);
@@ -588,6 +590,9 @@ export function createFollower(
           isPlaying: true,
           playlist: command,
           replaced: last ? [...replaced, last] : replaced,
+          likedStart: isLiked
+            ? { uri, at: Date.now(), before }
+            : expected.likedStart,
           device: device?.id ?? undefined,
           otherThan: beforeSkip(),
           earliest: expected.earliest,

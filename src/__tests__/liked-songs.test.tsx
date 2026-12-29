@@ -3,6 +3,7 @@ import { Linking } from "react-native";
 
 import { errorLog } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
+import { isLikedSongs, likedSongsOf } from "@/spotify/liked-songs";
 import {
   button,
   commands,
@@ -177,7 +178,59 @@ describe("the source that Spotify names", () => {
     await push("Spela Gillade låtar");
     answers.player = playingFrom({ ...playing, progress_ms: 200 }, SOURCE);
     await settle();
+    expect(row("Gillade låtar")).toBeSelected();
+    // Once more, before the track has got further.
+    await push("Spela Gillade låtar");
+    await settle();
     expect(screen.queryByText(/gick inte att starta/)).toBeNull();
+    expect(row("Gillade låtar")).toBeSelected();
+  });
+
+  it("gives no error when they were paused at the very start", async () => {
+    const paused = { ...playing, is_playing: false, progress_ms: 0 };
+    answers.player = playingFrom(paused, SOURCE);
+    await renderApp();
+    await push("Spela Gillade låtar");
+    answers.player = playingFrom({ ...playing, progress_ms: 200 }, SOURCE);
+    await settle();
+    expect(screen.queryByText(/gick inte att starta/)).toBeNull();
+    expect(row("Gillade låtar")).toBeSelected();
+  });
+
+  it("is learned although somebody goes on to the next track", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:fredag");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    await push("Nästa låt");
+    answers.player = playingFrom(nextTrack, SOURCE);
+    await settle();
+    expect(row("Gillade låtar")).toBeSelected();
+  });
+
+  it("is not a playlist that starts late", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    await push("Spela Fredagsmys");
+    await settle();
+    expect(screen.getByText(/^Fredagsmys gick inte att starta/)).toBeTruthy();
+    await push("Spela Gillade låtar");
+    answers.player = playingFrom(nextTrack, "spotify:playlist:fredag");
+    await wait(300);
+    answers.player = playingFrom(named("Vind i håret"), SOURCE);
+    await wait(700);
+    expect(row("Gillade låtar")).toBeSelected();
+    expect(row("Fredagsmys")).not.toBeSelected();
+  });
+
+  it("is learned although a playlist was chosen after, which is explained", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    await push("Spela Fredagsmys");
+    answers.player = playingFrom(nextTrack, SOURCE);
+    await settle();
+    expect(screen.getByText(/^Fredagsmys gick inte att starta/)).toBeTruthy();
+    expect(row("Gillade låtar")).toBeSelected();
   });
 
   it("is not mistaken for a playlist that was started just before", async () => {
@@ -205,6 +258,50 @@ describe("the source that Spotify names", () => {
     await settle();
     expect(row("Fredagsmys")).toBeSelected();
     expect(screen.queryByText(/gick inte att starta/)).toBeNull();
+  });
+
+  it.each([
+    ["at once", []],
+    ["after a skip", ["Nästa låt"]],
+  ])("is not a playlist that goes on instead, %s", async (_, between) => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    for (const label of ["Spela Fredagsmys", ...between]) {
+      // oxlint-disable-next-line no-await-in-loop
+      await push(label);
+    }
+    await push("Spela Gillade låtar");
+    answers.player = playingFrom(nextTrack, "spotify:playlist:fredag");
+    await settle();
+    expect(row("Fredagsmys")).toBeSelected();
+    expect(row("Gillade låtar")).not.toBeSelected();
+    expect(screen.getByText(/^Gillade låtar gick inte/)).toBeTruthy();
+  });
+
+  it("is not learned from music that is paused", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    const paused = { ...playing, is_playing: false };
+    answers.player = playingFrom(paused, "spotify:playlist:fredag");
+    await settle();
+    expect(row("Fredagsmys")).toBeSelected();
+    expect(row("Gillade låtar")).not.toBeSelected();
+  });
+
+  it("is not learned when the same track goes on from a playlist", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:fredag");
+    answers.tracks = {
+      body: { items: [liked("regn", "Regn på taket")], total: 1 },
+    };
+    await renderApp();
+    await choose("Gillade låtar");
+    await choose("Regn på taket");
+    await settle();
+    expect(screen.getByText(/^Regn på taket gick inte/)).toBeTruthy();
+    await press("Tillbaka");
+    expect(row("Fredagsmys")).toBeSelected();
+    expect(row("Gillade låtar")).not.toBeSelected();
   });
 
   it("can turn out to be a playlist in the list", async () => {
@@ -236,6 +333,13 @@ describe("the source that Spotify names", () => {
     ).toBeTruthy();
     expect(row("Fredagsmys")).toBeSelected();
   });
+});
+
+it("has an address that is safe for any account ID", () => {
+  const { uri } = likedSongsOf("å:b c");
+  expect(uri).toBe("spotify:user:%C3%A5%3Ab%20c:collection");
+  expect(isLikedSongs(uri)).toBe(true);
+  expect(isLikedSongs("spotify:playlist:collection")).toBe(false);
 });
 
 it("explains when Spotify refuses the address, and goes on", async () => {

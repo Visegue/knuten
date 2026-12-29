@@ -131,6 +131,24 @@ it("waits for the new place in the track after a skip", async () => {
   expect(shows("1:30")).toBe(true);
 });
 
+it("stays when Spotify plays another copy of the track", async () => {
+  await renderApp();
+  await push("Fredagsmys. Ada");
+  await push("Sol i maj. Molnen, Åskan. 3 minuter 5 sekunder");
+  await letGo(100);
+  const external_urls = { spotify: "https://open.spotify.com/track/kopia" };
+  answers.player = {
+    body: {
+      ...nextTrack,
+      progress_ms: 200,
+      item: { ...nextTrack.item, external_urls },
+      context: { uri: "spotify:playlist:fredag" },
+    },
+  };
+  await wait(300);
+  expect(spoken()).toMatch(/^1 minut 40 sekunder/);
+});
+
 it("goes back when Spotify refuses", async () => {
   answers.seek = refuse(403);
   await renderApp();
