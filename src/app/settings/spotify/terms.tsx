@@ -53,6 +53,8 @@ export default function SpotifyTermsScreen() {
         <Paragraph>
           Det här sparas i enhetens nyckelring: ditt konto-id och namn hos
           Spotify, en nyckel som håller dig inloggad och när du loggade in.
+          Väljer ni en förvald uppspelningsenhet sparas också dess id, namn och
+          typ där. De raderas när kontot den valdes för kopplas bort.
         </Paragraph>
         <Paragraph>
           Du ger också Knuten rätt att se vad du spelar och på vilka enheter,
