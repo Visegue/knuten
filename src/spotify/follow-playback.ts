@@ -93,6 +93,8 @@ type Expected = {
   volume?: number | undefined;
   /** What should play. */
   playlist?: PlaylistCommand | undefined;
+  /** A start just before it, which can still show in the answers. */
+  replaced?: PlaylistCommand | undefined;
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
   /** The earliest place gone to since the last answer that agreed. */
@@ -229,6 +231,8 @@ export function createFollower(
       return false;
     }
     if (playlist && playlist.uri !== playback.context) return false;
+    // Another track from the same list can be one that was chosen before.
+    if (playlist?.track && !isSameTrack(playlist.track, playback)) return false;
     // Without a skip before it, another track has already taken over.
     if (sought && (otherThan || sought.link === playback.link)) {
       const actual = positionAt(playback, Date.now()) ?? 0;
@@ -241,11 +245,14 @@ export function createFollower(
 
   /** Whether Spotify accepted a playlist, and then nothing came of it. */
   const isMissing = (playback: Playback | null): boolean => {
-    const { playlist, isPlaying, otherThan } = expected;
+    const { playlist, replaced, isPlaying, otherThan } = expected;
     if (!playlist || !isPlaying) return false;
     if (!playback?.isPlaying) return true;
-    if (!otherThan || hasChanged(playback, otherThan)) return false;
     const { uri, track } = playlist;
+    if (track && replaced?.track && !isSameTrack(track, playback)) {
+      return isSameTrack(replaced.track, playback);
+    }
+    if (!otherThan || hasChanged(playback, otherThan)) return false;
     // The same track can have started over without showing it.
     const isOther = track !== undefined && !isSameTrack(track, otherThan);
     return uri !== playback.context || isOther;
@@ -522,14 +529,16 @@ export function createFollower(
         };
       } else if (command.type === "playlist") {
         const { device } = command;
+        const steps = expected.skips ?? (expected.playlist ? 1 : 0);
         expected = {
           isPlaying: true,
           playlist: command,
+          replaced: expected.playlist,
           device: device?.id ?? undefined,
           otherThan: beforeSkip(),
           earliest: expected.earliest,
-          // A skip before it can show another track on the way.
-          skips: expected.skips && expected.skips + 1,
+          // What was pressed before it can show another track on the way.
+          skips: steps > 0 ? steps + 1 : undefined,
         };
       } else if (command.type === "volume") {
         expected = { ...expected, volume: command.percent };

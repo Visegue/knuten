@@ -5,7 +5,7 @@ import { useCalendar } from "@/calendar/calendar-provider";
 import { describeLength, formatLength } from "@/domain/format";
 import type { PlayerView } from "@/spotify/follow-playback";
 import { isSameTrack } from "@/spotify/playback";
-import type { ListedPlaylist, Track } from "@/spotify/playlists";
+import type { ListedPlaylist, Track, TrackPage } from "@/spotify/playlists";
 import { useSpotify } from "@/spotify/spotify-provider";
 import { useAnswer } from "@/spotify/use-answer";
 import { colors, fonts, spacing } from "@/theme/theme";
@@ -33,7 +33,9 @@ function TrackRow({
 }) {
   const { title, subtitle, duration, isPlayable } = track;
   const seconds = duration === null ? null : Math.floor(duration / 1000);
-  const remark = isPlayable ? status : "Går inte att spela";
+  const remark = [status, !isPlayable && "Går inte att spela"]
+    .filter(Boolean)
+    .join(" · ");
   const details = [subtitle, remark].filter(Boolean).join(" · ");
   const description = [
     title,
@@ -55,17 +57,12 @@ function TrackRow({
       <View style={styles.texts}>
         <Text
           maxFontSizeMultiplier={LARGEST_TEXT}
-          numberOfLines={2}
           style={[styles.title, dimmed]}
         >
           {title}
         </Text>
         {details !== "" && (
-          <Text
-            maxFontSizeMultiplier={LARGEST_TEXT}
-            numberOfLines={2}
-            style={styles.details}
-          >
+          <Text maxFontSizeMultiplier={LARGEST_TEXT} style={styles.details}>
             {details}
           </Text>
         )}
@@ -80,6 +77,14 @@ function TrackRow({
       )}
     </Pressable>
   );
+}
+
+/** Why a page has no tracks to show. */
+function describeNothing({ isEmpty }: TrackPage, page: number): string {
+  if (!isEmpty) return "Spotify beskriver inte låtarna på den här sidan.";
+  return page > 0
+    ? "Det finns inga fler låtar."
+    : "Spellistan är tom. Lägg till låtar i Spotify och tryck sedan på Uppdatera.";
 }
 
 /** Shows what a playlist holds, one page at a time, and starts it anywhere. */
@@ -125,8 +130,6 @@ export function OpenPlaylist({
   const canStart = playback !== null || state.status === "nothing";
   const start = (track?: Track) =>
     press({ type: "playlist", uri, name, position, ...(track && { track }) });
-  const isBlank = answer?.tracks.length === 0;
-  const isEmpty = isBlank && !answer.hasMore && !answer.total;
 
   return (
     <View style={styles.list}>
@@ -173,14 +176,8 @@ export function OpenPlaylist({
           )}
         />
       )}
-      {isEmpty && page === 0 && (
-        <Explanation text="Spellistan är tom. Lägg till låtar i Spotify och tryck sedan på Uppdatera." />
-      )}
-      {isBlank && page > 0 && !answer.hasMore && (
-        <Explanation text="Det finns inga fler låtar." />
-      )}
-      {isBlank && !isEmpty && (page === 0 || answer.hasMore) && (
-        <Explanation text="Spotify beskriver inte låtarna på den här sidan." />
+      {answer?.tracks.length === 0 && (
+        <Explanation text={describeNothing(answer, page)} />
       )}
       {answer?.tracks.map((track) => {
         const isCurrent = playback !== null && isSameTrack(track, playback);

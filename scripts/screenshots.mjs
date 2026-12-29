@@ -204,7 +204,7 @@ const errorLog = JSON.stringify([
  * `shows` is a text that is visible once the scene is ready. `spotify` is the
  * saved connection, and `errorLog` the saved errors. An answer of null means that Spotify cannot be reached.
  * `press` is a text to press first, and `pressLabel` the name of an icon. `isWholePage` is false for scenes that show
- * how much of the screen something takes up.
+ * how much of the screen something takes up. `scrollTo` is a text further down.
  */
 const scenes = [
   { name: "start", path: "/", shows: "Maja" },
@@ -411,6 +411,13 @@ const scenes = [
     spotify: large,
     pressLabel: "Fredagsmys. Ada",
     shows: "Går inte att spela",
+  },
+  {
+    name: "player-tracks-end",
+    spotify: large,
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Sida 1 av 4",
+    scrollTo: "Se allt i Spotify",
   },
   {
     name: "player-tracks-none",
@@ -661,6 +668,8 @@ async function photograph(browser, origin, scene, size) {
     if (scene.pressLabel)
       await page.getByLabel(scene.pressLabel, { exact: true }).click();
     await page.getByText(scene.shows).first().waitFor({ timeout: 15_000 });
+    if (scene.scrollTo)
+      await page.getByText(scene.scrollTo).scrollIntoViewIfNeeded();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("networkidle");
     if (scene.isWholePage !== false) {

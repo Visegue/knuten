@@ -73,7 +73,10 @@ export type Track = {
 };
 
 export type TrackPage = {
+  /** Only those that Spotify describes. */
   tracks: Track[];
+  /** Whether Spotify sent nothing at all, not even gaps. */
+  isEmpty: boolean;
   hasMore: boolean;
   /** How many there are in all, if Spotify says so. */
   total: number | null;
@@ -82,7 +85,8 @@ export type TrackPage = {
 /** `page` is the one that was asked for, counted from 0. */
 export function parseTracks(body: unknown, page: number): TrackPage {
   const { items, next, total } = asFields(body);
-  const tracks = asList(items).flatMap((entry, index) => {
+  const entries = asList(items);
+  const tracks = entries.flatMap((entry, index) => {
     // Spotify has renamed it, and can still use the older name.
     const item = asFields(entry.item ?? entry.track);
     const title = asText(item.name);
@@ -101,6 +105,7 @@ export function parseTracks(body: unknown, page: number): TrackPage {
   });
   return {
     tracks,
+    isEmpty: entries.length === 0,
     hasMore: asText(next) !== null,
     total: typeof total === "number" ? total : null,
   };
@@ -118,6 +123,8 @@ export async function requestTracks(
     limit: String(PAGE_SIZE),
     offset: String(page * PAGE_SIZE),
     additional_types: "track,episode",
+    // Spotify only tells what can be played when it is asked about a market.
+    market: "from_token",
   });
   try {
     return parseTracks(

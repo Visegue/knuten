@@ -3,6 +3,7 @@ import { Linking } from "react-native";
 
 import { errorLog } from "@/diagnostics/report-error";
 import { readSpotify, writeSpotify } from "@/settings/device-storage";
+import { PLAYING_INTERVAL } from "@/spotify/follow-playback";
 import { LOCK_TIME } from "@/spotify/access-code";
 import { parseTracks } from "@/spotify/playlists";
 import { fakeAppState } from "@/test-support/app-state";
@@ -88,6 +89,11 @@ describe("an open playlist", () => {
     expect(screen.getAllByText("3:05")).toHaveLength(2);
     expect(screen.queryByText("Regnigt")).toBeNull();
     expect(parts()).toEqual([["fredag", "20", "0"]]);
+    const { url } = requests.find((request) => request.url.includes("/items"))!;
+    const { searchParams } = new URL(url);
+    // Without them, Spotify says nothing about podcasts and what can be played.
+    expect(searchParams.get("additional_types")).toBe("track,episode");
+    expect(searchParams.get("market")).toBe("from_token");
     expect(commands()).toEqual([]);
   });
 
@@ -195,6 +201,7 @@ describe("an open playlist", () => {
     expect(row("Sol i maj")).toHaveAccessibleName(/Går inte att spela$/);
     expect(row("Sol i maj")).toBeDisabled();
     expect(screen.getByText(/Går inte att spela/)).toBeTruthy();
+    expect(screen.getByText("Sol i maj")).toHaveStyle({ opacity: 0.6 });
   });
 
   it("explains that it is empty", async () => {
@@ -211,6 +218,58 @@ describe("an open playlist", () => {
     await choose("Fredagsmys");
     expect(screen.queryByText(/är tom/)).toBeNull();
     expect(screen.getByText(/beskriver inte låtarna/)).toBeTruthy();
+  });
+
+  it("tells gaps on the last page from the end of the list", async () => {
+    answers.items = {
+      body: { items: [track("sol", "Sol i maj")], next: more, total: 21 },
+    };
+    await renderApp();
+    await choose("Fredagsmys");
+    answers.items = { body: { items: [{ item: null }], total: 21 } };
+    await push("Nästa sida");
+    expect(screen.getByText(/beskriver inte låtarna/)).toBeTruthy();
+    answers.items = { body: { items: [], total: 20 } };
+    await press("Uppdatera");
+    expect(screen.getByText("Det finns inga fler låtar.")).toBeTruthy();
+  });
+
+  it("cannot be started before Knuten knows what plays", async () => {
+    await renderApp();
+    await choose("Fredagsmys");
+    answers.player = { status: 502, body: {} };
+    // One failure is not shown.
+    await wait(PLAYING_INTERVAL);
+    await wait(PLAYING_INTERVAL);
+    expect(screen.getByText("Spotify har problem just nu.")).toBeTruthy();
+    expect(row("Sol i maj")).toBeDisabled();
+    expect(button("Spela hela listan")).toBeDisabled();
+    await press("Tillbaka");
+    expect(button("Spela Regnigt")).toBeDisabled();
+  });
+
+  it("tells local files apart, although they share a link", async () => {
+    const file = (name: string) =>
+      track("", name, { artists: [], external_urls: {} });
+    answers.items = {
+      body: { items: [file("Egen ett"), file("Egen två")], total: 2 },
+    };
+    answers.player = playingFrom({ ...playing, item: file("Egen två").item });
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(row("Egen ett")).not.toBeSelected();
+    expect(row("Egen två")).toBeSelected();
+  });
+
+  it("marks a track that Spotify plays another copy of", async () => {
+    const external_urls = { spotify: "https://open.spotify.com/track/kopia" };
+    answers.player = playingFrom({
+      ...playing,
+      item: { ...playing.item, external_urls },
+    });
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(row("Regn på taket")).toBeSelected();
   });
 
   it.each([403, 404])(
@@ -303,6 +362,94 @@ describe("an open playlist", () => {
 });
 
 describe("a track", () => {
+  const settle = async () => {
+    for (const delay of [300, 700, 1500, 4000]) {
+      // oxlint-disable-next-line no-await-in-loop
+      await wait(delay);
+    }
+  };
+  const third = {
+    ...playing,
+    progress_ms: 0,
+    item: { ...playing.item, name: "Snö i april" },
+  };
+  const three = {
+    body: {
+      items: [
+        track("regn", "Regn på taket"),
+        track("sol", "Sol i maj"),
+        track("sno", "Snö i april"),
+      ],
+      total: 3,
+    },
+  };
+
+  it("shows the last one when two are chosen quickly", async () => {
+    answers.player = playingFrom(playing);
+    answers.items = three;
+    await renderApp();
+    await choose("Fredagsmys");
+    await choose("Sol i maj");
+    await choose("Snö i april");
+    // The first of them shows on the way.
+    answers.player = playingFrom(nextTrack);
+    await wait(300);
+    expect(row("Snö i april")).toBeSelected();
+    answers.player = playingFrom(third);
+    await wait(700);
+    expect(row("Snö i april")).toBeSelected();
+    expect(row("Sol i maj")).not.toBeSelected();
+  });
+
+  it("is explained when the one chosen before it goes on", async () => {
+    answers.player = playingFrom(playing);
+    answers.items = three;
+    await renderApp();
+    await choose("Fredagsmys");
+    await choose("Sol i maj");
+    await choose("Snö i april");
+    answers.player = playingFrom(nextTrack);
+    await settle();
+    expect(screen.getByText(/^Snö i april gick inte att starta/)).toBeTruthy();
+    expect(row("Sol i maj")).toBeSelected();
+  });
+
+  it("gives way to the whole list when that is chosen right after", async () => {
+    answers.player = playingFrom(playing);
+    answers.items = three;
+    await renderApp();
+    await choose("Fredagsmys");
+    await choose("Sol i maj");
+    await press("Spela hela listan");
+    answers.player = playingFrom(nextTrack);
+    await wait(300);
+    answers.player = playingFrom(third);
+    await wait(700);
+    expect(row("Snö i april")).toBeSelected();
+  });
+
+  it("does not borrow the artwork of the one before it", async () => {
+    const artworks = () =>
+      JSON.stringify(screen.toJSON()).includes("i.scdn.co/image/300");
+    answers.player = playingFrom(playing);
+    await renderApp();
+    await choose("Fredagsmys");
+    expect(artworks()).toBe(true);
+    await choose("Sol i maj");
+    expect(artworks()).toBe(false);
+  });
+
+  it("has something before it unless it is the first", async () => {
+    const actions = { disallows: { seeking: true, skipping_prev: true } };
+    answers.player = playingFrom({ ...playing, actions });
+    await renderApp();
+    await choose("Fredagsmys");
+    await choose("Sol i maj");
+    expect(button("Bakåt")).toBeEnabled();
+    await choose("Regn på taket");
+    expect(button("Bakåt")).toBeDisabled();
+  });
+
   it("is shown at once, before Spotify has caught up", async () => {
     answers.player = playingFrom(playing);
     await renderApp();
@@ -325,11 +472,12 @@ describe("a track", () => {
     await renderApp();
     await choose("Fredagsmys");
     await choose("Sol i maj");
-    for (const delay of [300, 700, 1500, 4000]) {
-      // oxlint-disable-next-line no-await-in-loop
-      await wait(delay);
-    }
-    expect(screen.getByText(/^Sol i maj gick inte att starta/)).toBeTruthy();
+    await settle();
+    expect(
+      screen.getByText(
+        "Sol i maj gick inte att starta. Prova en annan låt eller enhet.",
+      ),
+    ).toBeTruthy();
     expect(row("Regn på taket")).toBeSelected();
   });
 
@@ -401,7 +549,7 @@ describe("a track", () => {
 });
 
 it("reads tracks without trusting what Spotify sends", () => {
-  const { tracks, hasMore, total } = parseTracks(
+  const { tracks, hasMore, total, isEmpty } = parseTracks(
     {
       items: [
         null,
@@ -449,5 +597,5 @@ it("reads tracks without trusting what Spotify sends", () => {
       isPlayable: true,
     },
   ]);
-  expect([hasMore, total]).toEqual([false, null]);
+  expect([hasMore, total, isEmpty]).toEqual([false, null, false]);
 });

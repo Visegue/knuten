@@ -81,11 +81,15 @@ export function subtitleOf(item: Record<string, unknown>): string | null {
   );
 }
 
-/** Whether this is the track that plays. Local files share a link. */
+/**
+ * Whether this is the track that plays. Local files share a link, and Spotify
+ * can replace a track with another copy of it, which has a link of its own.
+ */
 export const isSameTrack = (
-  track: Pick<Playback, "title" | "link">,
+  track: Pick<Playback, "title" | "subtitle">,
   playback: Playback,
-): boolean => track.link === playback.link && track.title === playback.title;
+): boolean =>
+  track.title === playback.title && track.subtitle === playback.subtitle;
 
 /** Reads Spotify's answer, or returns null when nothing is playing. */
 export function parsePlayback(
