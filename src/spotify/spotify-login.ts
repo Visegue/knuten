@@ -10,12 +10,13 @@ export const DASHBOARD = "https://developer.spotify.com/dashboard";
 /** Must match the address registered with Spotify exactly. */
 export const REDIRECT_URI = "knuten://spotify";
 
-/** What the player needs: see and control the music, and list playlists. */
+/** What the player needs: see and control the music, and show the lists. */
 const SCOPES = [
   "user-read-playback-state",
   "user-modify-playback-state",
   "playlist-read-private",
   "playlist-read-collaborative",
+  "user-library-read",
 ].join(" ");
 
 const TIMEOUT = 20_000;
@@ -53,6 +54,8 @@ export type SpotifyProblem =
   | "not-controllable"
   | "playlist-gone"
   | "unreadable"
+  /** The login is from before Knuten asked for this. */
+  | "not-permitted"
   | "refused"
   | "ios-only"
   | "failed";

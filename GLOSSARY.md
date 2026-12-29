@@ -42,6 +42,10 @@ _Avoid_: Mode, state
 An optional code, shared by the whole family, that unlocks the **Player** on the **Panel**. It exists to keep children out, as Spotify's terms require.
 _Avoid_: PIN, password, child lock
 
+**Liked Songs** (Gillade låtar):
+The tracks that a **Spotify Account** has liked. They are shown among the playlists but are not a playlist.
+_Avoid_: Favourites, saved tracks
+
 **App ID** (app-id):
 Identifies one family's copy of Knuten to Spotify. It belongs to the family, not to a **Spotify Account**.
 _Avoid_: Client ID, login

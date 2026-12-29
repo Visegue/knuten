@@ -1,9 +1,11 @@
+import { useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCalendar } from "@/calendar/calendar-provider";
 import { describeLength, formatLength } from "@/domain/format";
 import type { PlayerView } from "@/spotify/follow-playback";
+import { isLikedSongs } from "@/spotify/liked-songs";
 import { isSameTrack } from "@/spotify/playback";
 import type { ListedPlaylist, Track, TrackPage } from "@/spotify/playlists";
 import { useSpotify } from "@/spotify/spotify-provider";
@@ -48,7 +50,7 @@ function TrackRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={description.filter(Boolean).join(". ")}
-      accessibilityHint={start && "Startar spellistan från den här låten"}
+      accessibilityHint={start && "Startar listan från den här låten"}
       accessibilityState={{ disabled: !start, selected: status !== null }}
       disabled={!start}
       onPress={start}
@@ -80,14 +82,19 @@ function TrackRow({
 }
 
 /** Why a page has no tracks to show. */
-function describeNothing({ isEmpty }: TrackPage, page: number): string {
+function describeNothing(
+  { isEmpty }: TrackPage,
+  page: number,
+  uri: string,
+): string {
   if (!isEmpty) return "Spotify beskriver inte låtarna på den här sidan.";
-  return page > 0
-    ? "Det finns inga fler låtar."
+  if (page > 0) return "Det finns inga fler låtar.";
+  return isLikedSongs(uri)
+    ? "Kontot har inga gillade låtar. Gilla en låt i Spotify och tryck sedan på Uppdatera."
     : "Spellistan är tom. Lägg till låtar i Spotify och tryck sedan på Uppdatera.";
 }
 
-/** Shows what a playlist holds, one page at a time, and starts it anywhere. */
+/** Shows what a playlist or the liked songs hold, one page at a time, and starts it anywhere. */
 export function OpenPlaylist({
   playlist,
   page,
@@ -106,7 +113,8 @@ export function OpenPlaylist({
   press: Press;
 }) {
   const { now } = useCalendar();
-  const { fetchTracks } = useSpotify();
+  const router = useRouter();
+  const { account, fetchTracks } = useSpotify();
   const { uri, name, position, link } = playlist;
   const fetchPage = useCallback(
     (signal: AbortSignal) => fetchTracks(uri, page, signal),
@@ -176,8 +184,21 @@ export function OpenPlaylist({
           )}
         />
       )}
+      {error?.problem === "not-permitted" && account && (
+        <TextButton
+          isOnDark
+          label="Logga in igen"
+          maxFontSizeMultiplier={LARGEST_TEXT}
+          onPress={() =>
+            router.push({
+              pathname: "/settings/spotify/account/[id]",
+              params: { id: account.id },
+            })
+          }
+        />
+      )}
       {answer?.tracks.length === 0 && (
-        <Explanation text={describeNothing(answer, page)} />
+        <Explanation text={describeNothing(answer, page, uri)} />
       )}
       {answer?.tracks.map((track) => {
         const isCurrent = playback !== null && isSameTrack(track, playback);

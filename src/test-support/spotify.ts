@@ -68,6 +68,12 @@ export const track = (id: string, name: string, changes: object = {}) => ({
   },
 });
 
+/** An invented liked track, which Spotify wraps in another way. */
+export const liked = (id: string, name: string, changes: object = {}) => ({
+  added_at: "2026-01-02T07:00:00Z",
+  track: track(id, name, changes).item,
+});
+
 /** An invented track, shaped like the ones in Spotify's documentation. */
 export const playing = {
   device: kitchen,
@@ -101,6 +107,8 @@ type Name =
   | "devices"
   | "playlists"
   | "items"
+  /** The liked songs. */
+  | "tracks"
   | "move"
   | "volume"
   | "play"
@@ -124,6 +132,13 @@ const usualAnswers = (): Record<Name, Answer> => ({
   items: {
     body: {
       items: [track("regn", "Regn på taket"), track("sol", "Sol i maj")],
+      next: null,
+      total: 2,
+    },
+  },
+  tracks: {
+    body: {
+      items: [liked("vind", "Vind i håret"), liked("sol", "Sol i maj")],
       next: null,
       total: 2,
     },

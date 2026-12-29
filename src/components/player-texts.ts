@@ -1,6 +1,7 @@
 import { formatMoment } from "@/domain/format";
 import type { Refusal } from "@/spotify/follow-playback";
 import type { PlaybackDevice } from "@/spotify/devices";
+import { isLikedSongs } from "@/spotify/liked-songs";
 import type { PlaylistCommand } from "@/spotify/playback";
 import type { SpotifyProblem } from "@/spotify/spotify-login";
 import type { IconName } from "./text-button";
@@ -24,6 +25,13 @@ const runsSpotify = (kind: string | null) =>
 /** What a command to start a playlist starts. */
 export const startedName = ({ name, track }: PlaylistCommand) =>
   track?.title ?? name;
+
+function adviseAfter({ uri, track }: PlaylistCommand): string {
+  if (track) return "Prova en annan låt eller enhet.";
+  return isLikedSongs(uri)
+    ? "Prova en spellista eller en annan enhet."
+    : "Prova en annan spellista eller enhet.";
+}
 
 /** Why a command did nothing, or why the music cannot be controlled. */
 export function describeRefusal(
@@ -60,7 +68,7 @@ export function describeRefusal(
       return "Spotify har problem just nu. Försök igen.";
     default:
       return command?.type === "playlist"
-        ? `${startedName(command)} gick inte att starta. Prova en annan ${command.track ? "låt" : "spellista"} eller enhet.`
+        ? `${startedName(command)} gick inte att starta. ${adviseAfter(command)}`
         : "Spotify utförde inte kommandot. Försök igen.";
   }
 }
@@ -89,6 +97,8 @@ export function describeProblem(
       return "Spotify har problem just nu.";
     case "unreadable":
       return "Spotify låter inte Knuten visa låtarna i den här listan.";
+    case "not-permitted":
+      return "Knuten behöver din tillåtelse för att visa gillade låtar. Logga in igen och godkänn det hos Spotify.";
     default:
       return fallback;
   }

@@ -1,6 +1,7 @@
 import { chooseArtwork } from "./artwork";
 import { asFields, asList, asText } from "./fields";
 import { getPersonal, SpotifyError } from "./spotify-login";
+import { isLikedSongs } from "./liked-songs";
 import { linkOf, subtitleOf } from "./playback";
 
 /** Kept only while it is shown. */
@@ -25,6 +26,13 @@ export type PlaylistPage = {
 
 /** Spotify's design rules allow at most this many in one set. */
 export const PAGE_SIZE = 20;
+
+/**
+ * Where a page of the playlists starts, counted from 0. The first page has one
+ * less, since the liked songs come first.
+ */
+export const firstOnPage = (page: number): number =>
+  Math.max(0, page * PAGE_SIZE - 1);
 
 export function parsePlaylists(body: unknown): PlaylistPage {
   const { items, next, total } = asFields(body);
@@ -53,7 +61,8 @@ export async function requestPlaylists(
   page: number,
   signal?: AbortSignal,
 ): Promise<PlaylistPage> {
-  const query = `limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`;
+  const offset = firstOnPage(page);
+  const query = `limit=${firstOnPage(page + 1) - offset}&offset=${offset}`;
   return parsePlaylists(
     await getPersonal(`me/playlists?${query}`, accessToken, signal),
   );
@@ -111,13 +120,41 @@ export function parseTracks(body: unknown, page: number): TrackPage {
   };
 }
 
-/** Reads one page of what a playlist holds. */
+/**
+ * Reads one page of the tracks that the account has liked. Logins from before
+ * Knuten showed them do not allow it.
+ */
+async function requestLikedSongs(
+  accessToken: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<TrackPage> {
+  const query = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String(page * PAGE_SIZE),
+    market: "from_token",
+  });
+  try {
+    return parseTracks(
+      await getPersonal(`me/tracks?${query}`, accessToken, signal),
+      page,
+    );
+  } catch (caught) {
+    if (!(caught instanceof SpotifyError)) throw caught;
+    const { problem } = caught;
+    if (problem !== "not-listed") throw caught;
+    throw new SpotifyError("not-permitted", { status: 403 });
+  }
+}
+
+/** Reads one page of what a playlist or the liked songs hold. */
 export async function requestTracks(
   accessToken: string,
   uri: string,
   page: number,
   signal: AbortSignal,
 ): Promise<TrackPage> {
+  if (isLikedSongs(uri)) return requestLikedSongs(accessToken, page, signal);
   const id = encodeURIComponent(uri.split(":").at(-1) ?? "");
   const query = new URLSearchParams({
     limit: String(PAGE_SIZE),

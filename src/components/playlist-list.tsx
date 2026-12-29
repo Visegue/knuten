@@ -5,9 +5,10 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCalendar } from "@/calendar/calendar-provider";
 import type { PlayerView } from "@/spotify/follow-playback";
+import { isLikedSongs, likedSongsOf } from "@/spotify/liked-songs";
 import { SPOTIFY_HOME } from "@/spotify/playback";
 import {
-  PAGE_SIZE,
+  firstOnPage,
   type ListedPlaylist,
   type Playlist,
 } from "@/spotify/playlists";
@@ -62,7 +63,11 @@ function PlaylistRow({
           />
         ) : (
           <View style={[styles.artwork, styles.noArtwork]}>
-            <Ionicons name="musical-notes" size={26} color={colors.onColor} />
+            <Ionicons
+              name={isLikedSongs(playlist.uri) ? "heart" : "musical-notes"}
+              size={26}
+              color={colors.onColor}
+            />
           </View>
         )}
         <View style={styles.texts}>
@@ -99,7 +104,7 @@ function PlaylistRow({
   );
 }
 
-/** Lists the account's playlists, one page at a time. */
+/** Lists the liked songs and the account's playlists, one page at a time. */
 export function PlaylistList({
   view: { state, refusal },
   press,
@@ -116,7 +121,7 @@ export function PlaylistList({
   open: (playlist: ListedPlaylist) => void;
 }) {
   const { now } = useCalendar();
-  const { fetchPlaylists } = useSpotify();
+  const { account, fetchPlaylists } = useSpotify();
   const fetchPage = useCallback(
     (signal: AbortSignal) => fetchPlaylists(page, signal),
     [fetchPlaylists, page],
@@ -135,9 +140,30 @@ export function PlaylistList({
   const playback = state.status === "playback" ? state.playback : null;
   const canStart = playback !== null || state.status === "nothing";
   const isEmpty = answer?.playlists.length === 0 && !answer.hasMore;
+  const total = answer?.total ?? null;
+
+  const showRow = (playlist: ListedPlaylist, key: string) => {
+    const { uri, name, position } = playlist;
+    const isCurrent = playback?.context === uri;
+    const activity = playback?.isPlaying ? "Spelas nu" : "Pausad";
+    return (
+      <PlaylistRow
+        key={key}
+        playlist={playlist}
+        status={isCurrent ? activity : null}
+        open={() => open(playlist)}
+        start={
+          canStart
+            ? () => press({ type: "playlist", uri, name, position })
+            : undefined
+        }
+      />
+    );
+  };
 
   return (
     <View style={styles.list}>
+      {page === 0 && account && showRow(likedSongsOf(account.id), "liked")}
       {isLoading && !answer && <Explanation text="Hämtar spellistor…" />}
       {error && (
         <Explanation
@@ -156,30 +182,18 @@ export function PlaylistList({
       {isEmpty && page > 0 && (
         <Explanation text="Det finns inga fler spellistor." />
       )}
-      {answer?.playlists.map((playlist, index) => {
-        const { uri, name } = playlist;
-        const position = page * PAGE_SIZE + index;
-        const isCurrent = playback?.context === uri;
-        const activity = playback?.isPlaying ? "Spelas nu" : "Pausad";
-        return (
-          <PlaylistRow
-            // Nothing stops Spotify from sending one twice.
-            key={`${uri} ${index}`}
-            playlist={playlist}
-            status={isCurrent ? activity : null}
-            open={() => open({ ...playlist, position })}
-            start={
-              canStart
-                ? () => press({ type: "playlist", uri, name, position })
-                : undefined
-            }
-          />
-        );
-      })}
+      {answer?.playlists.map((playlist, index) =>
+        showRow(
+          { ...playlist, position: firstOnPage(page) + index },
+          // Nothing stops Spotify from sending one twice.
+          `${playlist.uri} ${index}`,
+        ),
+      )}
       <Pages
         page={page}
         hasMore={answer?.hasMore === true}
-        total={answer?.total ?? null}
+        // The liked songs take up a place too.
+        total={total === null ? null : total + 1}
         open={openPage}
       />
       {/* Spotify wants every set of its content to end with a way there. */}

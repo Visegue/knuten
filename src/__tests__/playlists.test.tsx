@@ -87,7 +87,8 @@ describe("the list", () => {
     await renderApp();
     expect(row("Fredagsmys")).toHaveAccessibleName("Fredagsmys. Ada");
     expect(row("Regnigt")).toBeEnabled();
-    expect(pages()).toEqual(["?limit=20&offset=0"]);
+    // The liked songs are the twentieth.
+    expect(pages()).toEqual(["?limit=19&offset=0"]);
     await push("Öppna Regnigt i Spotify");
     expect(openURL).toHaveBeenLastCalledWith(
       "https://open.spotify.com/playlist/regn",
@@ -114,10 +115,10 @@ describe("the list", () => {
     expect(button("Nästa sida")).toBeDisabled();
     await push("Föregående sida");
     expect(pages()).toEqual([
-      "?limit=20&offset=0",
-      "?limit=20&offset=20",
-      "?limit=20&offset=40",
-      "?limit=20&offset=20",
+      "?limit=19&offset=0",
+      "?limit=20&offset=19",
+      "?limit=20&offset=39",
+      "?limit=20&offset=19",
     ]);
   });
 

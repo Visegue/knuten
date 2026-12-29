@@ -6,7 +6,8 @@ import { useWhileShown } from "./use-while-shown";
 
 /**
  * Follows and controls what the active account plays while the calling view is
- * shown. Nothing is fetched or remembered otherwise.
+ * shown. Nothing is fetched otherwise, and nothing is remembered for longer than
+ * the player is there.
  */
 export function usePlayback() {
   const { fetchPlayback, checkPlaylist, sendCommand } = useSpotify();
