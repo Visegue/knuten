@@ -138,6 +138,13 @@ it("connects the first account and disconnects it again", async () => {
   const [url, address, options] = mockOpen.mock.calls[0];
   const query = new URL(url).searchParams;
   expect(address).toBe("knuten://spotify");
+  expect(query.get("scope")?.split(" ")).toEqual([
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "user-library-read",
+  ]);
   expect(options).toEqual({ preferEphemeralSession: true });
   expect(query.get("code_challenge")).toBe(
     await createChallenge(requests[0]!.body.get("code_verifier")!),

@@ -16,6 +16,7 @@ import {
   type Command,
   type PlaylistCommand,
 } from "./playback";
+import { isLikedSongs } from "./liked-songs";
 import { isListed, requestPlaylists, requestTracks } from "./playlists";
 import {
   SpotifyError,
@@ -326,9 +327,11 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
         askSpotify((accessToken) => requestDevices(accessToken, signal)),
       /**
        * Spotify can stop the music and still accept a playlist that is gone, so
-       * this has to be found out before. Throws if it is gone.
+       * this has to be found out before. Throws if it is gone. The liked songs
+       * are always there, and are not among the playlists.
        */
       checkPlaylist: async ({ uri, position }: PlaylistCommand) => {
+        if (isLikedSongs(uri)) return;
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), CHECK_TIME);
         let isGone = false;

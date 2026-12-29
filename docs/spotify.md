@@ -65,12 +65,22 @@ Spotify does not publish how many requests are allowed. Knuten asks what is play
 
 ## Playlists
 
-- [`/me/playlists`](https://developer.spotify.com/documentation/web-api/reference/get-a-list-of-current-users-playlists) gives the ones the account has made or saved. Knuten asks for 20 at a time and shows one page at a time, since more than 20 may not be shown together. Collaborative playlists need the scope `playlist-read-collaborative`, which only logins made from this version have.
+- [`/me/playlists`](https://developer.spotify.com/documentation/web-api/reference/get-a-list-of-current-users-playlists) gives the ones the account has made or saved. Knuten shows one page at a time, since more than 20 may not be shown together. The first page has 19 of them, because the liked songs come first. Collaborative playlists need the scope `playlist-read-collaborative`, which only logins made from this version have.
 - Playing with a `context_uri` starts the playlist where the account plays. Spotify answers `404` both when no device is active and when the playlist is gone. Knuten then looks for an active device to tell which it was, and never moves music that plays. When a device was named, Knuten blames the device, since the playlist has already been looked for and a device can be listed although it is asleep.
 - [`/playlists/{id}/items`](https://developer.spotify.com/documentation/web-api/reference/get-playlists-items) gives the tracks, with the scopes that Knuten already has. Knuten shows 20 at a time and forgets them when the list is closed. Each entry holds the track in `item`, earlier `track`, which is `null` when it is not available. Spotify's own editorial lists answer `404`. Knuten treats `403` in the same way, although the documentation does not explain it.
 - Spotify only tells what [can be played](https://developer.spotify.com/documentation/web-api/concepts/track-relinking) when the request names a `market`, so Knuten sends `from_token`. `is_playable: false` or a reason in `restrictions` then marks a track that cannot be played. Spotify may also replace a track with another copy, which has a link of its own. Knuten therefore recognises the one that plays by its title and artists, and marks every copy of it in the list.
 - `offset` starts a playlist from a certain track. Knuten names its place in the whole list, also counting entries that are not shown, since the same track can be there twice. If somebody changes the list while it is open, another track can start. Knuten never changes the shuffling.
 - Spotify can also accept a playlist that is gone, and then the music stops. Knuten therefore looks for the playlist in `/me/playlists` before starting it, first where it was last seen. If that fails or takes more than three seconds, it starts the playlist anyway.
+
+## Liked songs
+
+Spotify does not count them as a playlist, so they are missing from `/me/playlists`.
+
+- `context_uri` with `spotify:user:<account id>:collection` starts them, also without the scope below. `offset` works as for playlists, also on the soundbar. `spotify:collection` and `spotify:collection:tracks` answered `403`. This was tested on an iPad on 29 December 2026.
+- **Risk:** that address is not documented and can stop working. The owner has accepted that. A refusal is then explained, and the rest of the player goes on working. The address holds the account's ID, so never log it.
+- While they play, Spotify names a playlist as the source, not the address that was sent. Knuten remembers that source, in memory only, when it has seen the liked songs start, and then marks their row as playing. Until then it only knows that something else has started, so nothing is marked after a restart and no error is shown for the difference.
+- [`/me/tracks`](https://developer.spotify.com/documentation/web-api/reference/get-users-saved-tracks) gives the tracks and needs the scope `user-library-read`. Knuten asks for it since December 2026, and scopes are only given when somebody logs in. Knuten takes a `403` as a login without it and offers a new one. Everything else works without the scope.
+- The link to them in Spotify, `https://open.spotify.com/collection/tracks`, is not documented either.
 
 ## Showing content
 

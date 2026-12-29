@@ -125,6 +125,12 @@ const tracks = {
   next: "https://api.spotify.com/v1/playlists/friday/items?offset=20",
   total: 64,
 };
+const likedList = "api.spotify.com/v1/me/tracks";
+const liked = {
+  items: tracks.items.map(({ item }) => ({ track: item })),
+  next: "https://api.spotify.com/v1/me/tracks?offset=20",
+  total: 64,
+};
 const trackList = "api.spotify.com/v1/playlists/friday/items";
 
 const playing = {
@@ -154,6 +160,7 @@ const usualAnswers = {
   [`${player}/devices`]: { json: { devices } },
   "api.spotify.com/v1/me/playlists": { json: playlists },
   [trackList]: { json: tracks },
+  [likedList]: { json: liked },
   "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
@@ -432,6 +439,33 @@ const scenes = [
     answers: { [trackList]: { status: 404, json: {} } },
     pressLabel: "Fredagsmys. Ada",
     shows: "Spotify låter inte Knuten visa låtarna",
+  },
+  {
+    name: "player-liked",
+    spotify: large,
+    pressLabel: "Gillade låtar",
+    shows: "Går inte att spela",
+  },
+  {
+    name: "player-liked-none",
+    spotify: large,
+    answers: { [likedList]: { json: { items: [], total: 0 } } },
+    pressLabel: "Gillade låtar",
+    shows: "Kontot har inga gillade låtar",
+  },
+  {
+    name: "player-liked-not-permitted",
+    spotify: large,
+    answers: { [likedList]: { status: 403, json: {} } },
+    pressLabel: "Gillade låtar",
+    shows: "Logga in igen",
+  },
+  {
+    name: "player-liked-refused",
+    spotify: large,
+    answers: { "api.spotify.com/v1/me/player/play": { status: 403, json: {} } },
+    pressLabel: "Spela Gillade låtar",
+    shows: "Gillade låtar gick inte att starta",
   },
   {
     name: "player-accounts",

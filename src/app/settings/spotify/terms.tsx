@@ -58,8 +58,8 @@ export default function SpotifyTermsScreen() {
         </Paragraph>
         <Paragraph>
           Du ger också Knuten rätt att se vad du spelar och på vilka enheter,
-          att styra musiken och att se dina spellistor. De uppgifterna får bara
-          användas för att visa och styra musiken i Knuten.
+          att styra musiken och att se dina spellistor och gillade låtar. De
+          uppgifterna får bara användas för att visa och styra musiken i Knuten.
         </Paragraph>
         <Paragraph>
           Knuten har ingen server. Uppgifterna skickas bara mellan enheten och
