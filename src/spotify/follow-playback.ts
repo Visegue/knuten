@@ -89,6 +89,17 @@ const isReplacedBy = (command: Command, other: Command) =>
 const MOST_BEHIND = 3000;
 const MOST_AHEAD = 500;
 
+type LikedStart = {
+  uri: string;
+  at: number;
+  /** The source before it, which can be the one of the liked songs already. */
+  before: string | null;
+  /** When the track before it ends by itself, if it plays. */
+  endsAt: number | null;
+  /** Whether something else was pressed around it, which can change the track. */
+  isMixed: boolean;
+};
+
 type Expected = {
   isPlaying?: boolean | undefined;
   device?: string | null;
@@ -98,7 +109,7 @@ type Expected = {
   /** What was chosen just before it, which can still show in the answers. */
   replaced?: PlaylistCommand[];
   /** The last start of the liked songs, also when something was pressed after. */
-  likedStart?: { uri: string; at: number; before: string | null } | undefined;
+  likedStart?: LikedStart | undefined;
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
   /** The earliest place gone to since the last answer that agreed. */
@@ -173,6 +184,9 @@ const hasChanged = (playback: Playback, before: Playback): boolean =>
   // The same track has started over.
   (playback.position ?? 0) < (before.position ?? 0);
 
+const mixed = (start: LikedStart | undefined): LikedStart | undefined =>
+  start && { ...start, isMixed: true };
+
 /** Whether this is what a command starts, as far as the answer tells. */
 const isStarted = (
   { uri, track }: PlaylistCommand,
@@ -235,24 +249,50 @@ export function createFollower(
     timer = setTimeout(action, Math.min(delay, LONGEST_TIMER));
   };
 
+  const startLiked = (
+    uri: string,
+    last: PlaylistCommand | undefined,
+    isMixed: boolean,
+  ): LikedStart => {
+    // Pressing several times is still one start.
+    if (last?.uri === uri && expected.likedStart) return expected.likedStart;
+    const { position, duration, readAt, isPlaying } = heard ?? {};
+    const isTimed = isPlaying && position != null && duration != null;
+    return {
+      uri,
+      at: Date.now(),
+      before: heard?.context ?? null,
+      endsAt: isTimed ? (readAt ?? 0) + duration - position : null,
+      isMixed,
+    };
+  };
+
   /** Finds out which source Spotify names for the liked songs. */
-  const learnLikedSource = ({ isPlaying, context, position }: Playback) => {
-    const { likedStart, skips } = expected;
+  const learnLikedSource = (
+    { isPlaying, context, position }: Playback,
+    attempt: number,
+  ) => {
+    const { likedStart } = expected;
     if (!likedStart || !isPlaying || !context || ordinary.has(context)) return;
-    const { uri, at, before } = likedStart;
+    const { uri, at, before, endsAt, isMixed } = likedStart;
+    // The first answers can be outdated, so what is known counts for more.
+    const isKnown = likedSource && likedSource.source !== context;
+    if (isKnown && attempt < SETTLING.length) return;
+    const now = Date.now();
     // The liked songs can have played before too, and then the track is new.
     const isNew =
-      skips === undefined &&
+      !isMixed &&
       position !== null &&
-      position <= Date.now() - at + MOST_AHEAD;
+      position <= now - at + MOST_AHEAD &&
+      (endsAt === null || now < endsAt);
     if (context !== uri && (context !== before || isNew)) {
       likedSource = { source: context, uri };
     }
   };
 
   /** Names the liked songs as Knuten does, once their source is known. */
-  const recognise = (playback: Playback): Playback => {
-    learnLikedSource(playback);
+  const recognise = (playback: Playback, attempt: number): Playback => {
+    learnLikedSource(playback, attempt);
     return playback.context !== null && playback.context === likedSource?.source
       ? { ...playback, context: likedSource.uri }
       : playback;
@@ -270,12 +310,8 @@ export function createFollower(
     if (volume !== undefined && volume !== playback.device?.volume) {
       return false;
     }
-    if (playlist && playlist.uri !== playback.context) {
-      // The source of the liked songs is not always known.
-      const isUnknown =
-        isLikedSongs(playlist.uri) && !ordinary.has(playback.context ?? "");
-      if (!isUnknown) return false;
-    }
+    // The source of the liked songs is known by now, or it is uncertain.
+    if (playlist && playlist.uri !== playback.context) return false;
     // Another track from the same list can be one that was chosen before.
     if (playlist?.track && !isSameTrack(playlist.track, playback)) return false;
     // Without a skip before it, another track has already taken over.
@@ -323,7 +359,7 @@ export function createFollower(
     try {
       const answer = await fetchPlayback(signal);
       if (signal.aborted) return;
-      const playback = answer && recognise(answer);
+      const playback = answer && recognise(answer, attempt);
       failures = 0;
       known = playback;
       heard = playback ?? heard;
@@ -579,7 +615,6 @@ export function createFollower(
         };
       } else if (command.type === "playlist") {
         const { device, uri } = command;
-        const before = heard?.context ?? null;
         const isLiked = isLikedSongs(uri);
         if (!isLiked) ordinary.add(uri);
         // It was a playlist of its own after all.
@@ -591,8 +626,8 @@ export function createFollower(
           playlist: command,
           replaced: last ? [...replaced, last] : replaced,
           likedStart: isLiked
-            ? { uri, at: Date.now(), before }
-            : expected.likedStart,
+            ? startLiked(uri, last, steps > 0)
+            : mixed(expected.likedStart),
           device: device?.id ?? undefined,
           otherThan: beforeSkip(),
           earliest: expected.earliest,
@@ -609,6 +644,7 @@ export function createFollower(
           isPlaying: undefined,
           playlist: undefined,
           replaced: last ? [...replaced, last] : replaced,
+          likedStart: mixed(expected.likedStart),
           sought: undefined,
           otherThan: beforeSkip(),
           // A playlist that has not started yet is a step on the way too.

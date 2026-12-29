@@ -186,6 +186,69 @@ describe("the source that Spotify names", () => {
     expect(row("Gillade låtar")).toBeSelected();
   });
 
+  it.each([
+    ["the row twice", ["Spela Gillade låtar", "Spela Gillade låtar"]],
+    [
+      "a track and then the whole list",
+      ["Gillade låtar", /^Regn på taket\./, "Spela hela listan"],
+    ],
+  ])("gives no error after quick presses on %s", async (_, labels) => {
+    const early = { ...playing, is_playing: false, progress_ms: 0 };
+    answers.player = playingFrom(early, SOURCE);
+    answers.tracks = {
+      body: { items: [liked("regn", "Regn på taket")], total: 1 },
+    };
+    await renderApp();
+    for (const name of labels) {
+      // oxlint-disable-next-line no-await-in-loop
+      await fireEvent.press(screen.getByRole("button", { name }));
+      // oxlint-disable-next-line no-await-in-loop
+      await flush();
+    }
+    answers.player = playingFrom({ ...playing, progress_ms: 200 }, SOURCE);
+    await settle();
+    expect(screen.queryByText(/gick inte att starta/)).toBeNull();
+    if (labels.length === 3) await press("Tillbaka");
+    expect(row("Gillade låtar")).toBeSelected();
+  });
+
+  it("is not learned when the track before just ended", async () => {
+    // Started outside Knuten, with a second left.
+    const ending = { ...playing, progress_ms: 199_000 };
+    answers.player = playingFrom(ending, "spotify:playlist:fredag");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    await wait(300);
+    answers.player = playingFrom(nextTrack, "spotify:playlist:fredag");
+    await wait(700);
+    // The speaker is slow.
+    answers.player = playingFrom(named("Vind i håret"), SOURCE);
+    await wait(1500);
+    expect(row("Gillade låtar")).toBeSelected();
+    expect(row("Fredagsmys")).not.toBeSelected();
+    expect(screen.getByText("Vind i håret")).toBeTruthy();
+  });
+
+  it("is not replaced by an outdated answer once it is known", async () => {
+    answers.player = playingFrom(playing, "spotify:playlist:regn");
+    await renderApp();
+    await push("Spela Gillade låtar");
+    answers.player = playingFrom(nextTrack, SOURCE);
+    await settle();
+    await push("Spela Gillade låtar");
+    // Somebody chose this on a phone just before.
+    const other = named("Snö i april", 30_000);
+    answers.player = playingFrom(other, "spotify:playlist:fredag");
+    await wait(300);
+    answers.player = playingFrom(named("Vind i håret"), SOURCE);
+    await wait(700);
+    expect(row("Gillade låtar")).toBeSelected();
+    answers.player = playingFrom(other, "spotify:playlist:fredag");
+    await wait(10_000);
+    expect(row("Fredagsmys")).toBeSelected();
+    expect(row("Gillade låtar")).not.toBeSelected();
+  });
+
   it("gives no error when they were paused at the very start", async () => {
     const paused = { ...playing, is_playing: false, progress_ms: 0 };
     answers.player = playingFrom(paused, SOURCE);
