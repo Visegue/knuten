@@ -3,6 +3,7 @@ import { Image as Artwork } from "expo-image";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Command, Playback } from "@/spotify/playback";
+import { PAGE_SIZE } from "@/spotify/playlists";
 import type { ConnectedAccount } from "@/spotify/spotify-provider";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
@@ -251,6 +252,43 @@ export function Explanation({
   );
 }
 
+/** Leads between the pages of a list, which count from zero. */
+export function Pages({
+  page,
+  hasMore,
+  total,
+  open,
+}: {
+  page: number;
+  hasMore: boolean;
+  /** How many things the whole list holds, if that is known. */
+  total: number | null;
+  open: (page: number) => void;
+}) {
+  const pages = total ? Math.ceil(total / PAGE_SIZE) : null;
+  if (page === 0 && !hasMore) return null;
+  return (
+    <View style={styles.pages}>
+      <PlayerButton
+        label="Föregående sida"
+        icon="chevron-back"
+        isEnabled={page > 0}
+        onPress={() => open(page - 1)}
+      />
+      <Text maxFontSizeMultiplier={LARGEST_TEXT} style={styles.page}>
+        Sida {page + 1}
+        {pages !== null && pages > page && ` av ${pages}`}
+      </Text>
+      <PlayerButton
+        label="Nästa sida"
+        icon="chevron-forward"
+        isEnabled={hasMore}
+        onPress={() => open(page + 1)}
+      />
+    </View>
+  );
+}
+
 /** Ends a list with a way to Spotify and a way to fetch it again. */
 export function ListActions({
   label,
@@ -286,6 +324,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
+  },
+  pages: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "center",
+  },
+  page: {
+    color: colors.onColor,
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    fontVariant: ["tabular-nums"],
+    minWidth: 120,
+    textAlign: "center",
   },
   controls: {
     alignSelf: "center",

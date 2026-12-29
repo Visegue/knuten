@@ -101,6 +101,32 @@ const playlists = {
   total: 41,
 };
 
+const track = (id, name, seconds, changes) => ({
+  is_local: false,
+  item: {
+    name,
+    duration_ms: seconds * 1000,
+    artists: [{ name: "Molnen" }, { name: "Åskan" }],
+    external_urls: { spotify: `https://open.spotify.com/track/${id}` },
+    ...changes,
+  },
+});
+const tracks = {
+  items: [
+    track("rain", "Regn på taket", 200),
+    track("sun", "Sol i maj", 185),
+    track("gone", "Dimman lättar", 241, { is_playable: false }),
+    track(
+      "long",
+      "Den långa visan om regnet som faller över taken i en liten stad vid havet en söndag i november",
+      3725,
+    ),
+  ],
+  next: "https://api.spotify.com/v1/playlists/friday/items?offset=20",
+  total: 64,
+};
+const trackList = "api.spotify.com/v1/playlists/friday/items";
+
 const playing = {
   device: kitchen,
   is_playing: true,
@@ -127,6 +153,7 @@ const usualAnswers = {
   [player]: { json: playing },
   [`${player}/devices`]: { json: { devices } },
   "api.spotify.com/v1/me/playlists": { json: playlists },
+  [trackList]: { json: tracks },
   "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
@@ -380,6 +407,26 @@ const scenes = [
     shows: "Fredagsmys",
   },
   {
+    name: "player-tracks",
+    spotify: large,
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Går inte att spela",
+  },
+  {
+    name: "player-tracks-none",
+    spotify: large,
+    answers: { [trackList]: { json: { items: [], total: 0 } } },
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Spellistan är tom",
+  },
+  {
+    name: "player-tracks-unreadable",
+    spotify: large,
+    answers: { [trackList]: { status: 404, json: {} } },
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Spotify låter inte Knuten visa låtarna",
+  },
+  {
     name: "player-accounts",
     spotify: JSON.stringify(several),
     shows: "Bo behöver logga in igen",
@@ -423,7 +470,7 @@ const scenes = [
   {
     name: "player-playlist-gone",
     spotify: large,
-    pressLabel: "Fredagsmys. Ada",
+    pressLabel: "Spela Fredagsmys",
     answersAfterPress: {
       "api.spotify.com/v1/me/playlists": {
         json: { items: playlists.items.slice(1), next: null, total: 2 },
@@ -466,7 +513,7 @@ const scenes = [
         json: { devices: devices.map((d) => ({ ...d, is_active: false })) },
       },
     },
-    pressLabel: "Fredagsmys. Ada",
+    pressLabel: "Spela Fredagsmys",
     shows: "Välj var Fredagsmys ska spelas",
   },
   {

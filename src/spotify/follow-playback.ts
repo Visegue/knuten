@@ -1,6 +1,7 @@
 import { reportError } from "@/diagnostics/report-error";
 import {
   goBack,
+  isSameTrack,
   positionAt,
   type Command,
   type Playback,
@@ -125,16 +126,26 @@ function foresee(playback: Playback, command: Command): Playback {
         isPlaying: playback.isPlaying || command.type === "start",
         device: { ...command.device, isActive: true },
       };
-    case "playlist":
+    case "playlist": {
+      const { track } = command;
       return {
         ...playback,
+        ...(track && {
+          kind: "described",
+          title: track.title,
+          subtitle: track.subtitle,
+          // The old one belongs to another track.
+          artwork: isSameTrack(track, playback) ? playback.artwork : null,
+          link: track.link,
+          duration: track.duration,
+        }),
         isPlaying: true,
         context: command.uri,
         position: 0,
-        // It starts with its first track.
-        canSkipPrevious: false,
+        canSkipPrevious: !!track && track.position > 0,
         device: command.device ? { ...command.device, isActive: true } : device,
       };
+    }
     case "volume":
       return {
         ...playback,
@@ -233,11 +244,11 @@ export function createFollower(
     const { playlist, isPlaying, otherThan } = expected;
     if (!playlist || !isPlaying) return false;
     if (!playback?.isPlaying) return true;
-    return (
-      playlist.uri !== playback.context &&
-      otherThan !== undefined &&
-      !hasChanged(playback, otherThan)
-    );
+    if (!otherThan || hasChanged(playback, otherThan)) return false;
+    const { uri, track } = playlist;
+    // The same track can have started over without showing it.
+    const isOther = track !== undefined && !isSameTrack(track, otherThan);
+    return uri !== playback.context || isOther;
   };
 
   /**

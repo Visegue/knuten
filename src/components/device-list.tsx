@@ -15,7 +15,7 @@ import {
   ListActions,
   type Press,
 } from "./player-parts";
-import { describeKind, describeProblem } from "./player-texts";
+import { describeKind, describeProblem, startedName } from "./player-texts";
 import { TextButton } from "./text-button";
 
 /** Devices come and go, and iOS puts Spotify to sleep after a while. */
@@ -191,7 +191,7 @@ export function DeviceList({
     <View style={styles.list}>
       {unplaced && (
         <View>
-          <Explanation text={`Välj var ${unplaced.name} ska spelas.`} />
+          <Explanation text={`Välj var ${startedName(unplaced)} ska spelas.`} />
           <TextButton
             isOnDark
             label="Avbryt"

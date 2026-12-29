@@ -2,7 +2,7 @@
 
 En hempanel för familjen. Knuten visar hela familjens dag på en väggfast iPad och ger varje person en egen vy, även i telefonen.
 
-Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Kopplar ni ett Spotify-konto visar startsidan vad som spelas, och där går det att styra musiken, välja uppspelningsenhet, ändra volymen, starta spellistor och byta mellan familjens konton. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
+Projektet är i ett tidigt skede. Knuten läser kalendrar via iCal-länkar och visar påhittad exempeldata tills den första personen är tillagd. Kopplar ni ett Spotify-konto visar startsidan vad som spelas, och där går det att styra musiken, välja uppspelningsenhet, ändra volymen, starta spellistor eller enstaka låtar i dem och byta mellan familjens konton. Matsedel och hemstyrning är planerade och följs upp i [issues](https://github.com/Visegue/knuten/issues).
 
 ## Kom igång
 

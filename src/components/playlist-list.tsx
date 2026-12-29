@@ -1,12 +1,16 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image as Artwork } from "expo-image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCalendar } from "@/calendar/calendar-provider";
 import type { PlayerView } from "@/spotify/follow-playback";
 import { SPOTIFY_HOME } from "@/spotify/playback";
-import { PAGE_SIZE, type Playlist } from "@/spotify/playlists";
+import {
+  PAGE_SIZE,
+  type ListedPlaylist,
+  type Playlist,
+} from "@/spotify/playlists";
 import { useSpotify } from "@/spotify/spotify-provider";
 import { useAnswer } from "@/spotify/use-answer";
 import { colors, fonts, spacing } from "@/theme/theme";
@@ -16,6 +20,7 @@ import {
   Explanation,
   LARGEST_TEXT,
   ListActions,
+  Pages,
   PlayerButton,
   type Press,
 } from "./player-parts";
@@ -24,11 +29,13 @@ import { describeProblem } from "./player-texts";
 function PlaylistRow({
   playlist,
   status,
+  open,
   start,
 }: {
   playlist: Playlist;
   /** What happens to it, or null if nothing does. */
   status: string | null;
+  open: () => void;
   /** Missing when nothing can be started now. */
   start: (() => void) | undefined;
 }) {
@@ -40,10 +47,9 @@ function PlaylistRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[name, ...details].join(". ")}
-        accessibilityHint="Startar spellistan"
-        accessibilityState={{ disabled: !start, selected: status !== null }}
-        disabled={!start}
-        onPress={start}
+        accessibilityHint="Visar låtarna"
+        accessibilityState={{ selected: status !== null }}
+        onPress={open}
         style={styles.playlist}
       >
         {artwork ? (
@@ -79,6 +85,12 @@ function PlaylistRow({
         </View>
       </Pressable>
       <PlayerButton
+        label={`Spela ${name}`}
+        icon="play"
+        isEnabled={start !== undefined}
+        onPress={() => start?.()}
+      />
+      <PlayerButton
         label={`Öppna ${name} i Spotify`}
         icon="open-outline"
         onPress={() => openLink(link)}
@@ -87,17 +99,24 @@ function PlaylistRow({
   );
 }
 
-/** Lists the account's playlists, one page at a time, and starts them. */
+/** Lists the account's playlists, one page at a time. */
 export function PlaylistList({
   view: { state, refusal },
   press,
+  page,
+  openPage,
+  open,
 }: {
   view: PlayerView;
   press: Press;
+  /** Counts from zero. */
+  page: number;
+  openPage: (page: number) => void;
+  /** Shows what a playlist holds. */
+  open: (playlist: ListedPlaylist) => void;
 }) {
   const { now } = useCalendar();
   const { fetchPlaylists } = useSpotify();
-  const [page, setPage] = useState(0);
   const fetchPage = useCallback(
     (signal: AbortSignal) => fetchPlaylists(page, signal),
     [fetchPlaylists, page],
@@ -116,7 +135,6 @@ export function PlaylistList({
   const playback = state.status === "playback" ? state.playback : null;
   const canStart = playback !== null || state.status === "nothing";
   const isEmpty = answer?.playlists.length === 0 && !answer.hasMore;
-  const pages = answer?.total ? Math.ceil(answer.total / PAGE_SIZE) : null;
 
   return (
     <View style={styles.list}>
@@ -149,6 +167,7 @@ export function PlaylistList({
             key={`${uri} ${index}`}
             playlist={playlist}
             status={isCurrent ? activity : null}
+            open={() => open({ ...playlist, position })}
             start={
               canStart
                 ? () => press({ type: "playlist", uri, name, position })
@@ -157,26 +176,12 @@ export function PlaylistList({
           />
         );
       })}
-      {(page > 0 || answer?.hasMore) && (
-        <View style={styles.pages}>
-          <PlayerButton
-            label="Föregående sida"
-            icon="chevron-back"
-            isEnabled={page > 0}
-            onPress={() => setPage(page - 1)}
-          />
-          <Text maxFontSizeMultiplier={LARGEST_TEXT} style={styles.page}>
-            Sida {page + 1}
-            {pages !== null && pages > page && ` av ${pages}`}
-          </Text>
-          <PlayerButton
-            label="Nästa sida"
-            icon="chevron-forward"
-            isEnabled={answer?.hasMore === true}
-            onPress={() => setPage(page + 1)}
-          />
-        </View>
-      )}
+      <Pages
+        page={page}
+        hasMore={answer?.hasMore === true}
+        total={answer?.total ?? null}
+        open={openPage}
+      />
       {/* Spotify wants every set of its content to end with a way there. */}
       <ListActions
         label="Se allt i Spotify"
@@ -212,18 +217,5 @@ const styles = StyleSheet.create({
     color: colors.onPlayerMuted,
     fontFamily: fonts.regular,
     fontSize: 15,
-  },
-  pages: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "center",
-  },
-  page: {
-    color: colors.onColor,
-    fontFamily: fonts.medium,
-    fontSize: 16,
-    fontVariant: ["tabular-nums"],
-    minWidth: 120,
-    textAlign: "center",
   },
 });
