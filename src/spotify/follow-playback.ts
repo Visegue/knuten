@@ -7,6 +7,7 @@ import {
   type Playback,
   type PlaylistCommand,
 } from "./playback";
+import type { Track } from "./playlists";
 import { SpotifyError, type SpotifyProblem } from "./spotify-login";
 
 /** Spotify does not say how often it may be asked, so this is a careful guess. */
@@ -93,8 +94,8 @@ type Expected = {
   volume?: number | undefined;
   /** What should play. */
   playlist?: PlaylistCommand | undefined;
-  /** A start just before it, which can still show in the answers. */
-  replaced?: PlaylistCommand | undefined;
+  /** The tracks chosen just before it, which can still show in the answers. */
+  replaced?: Track[];
   /** What is shown after going to another place in it. */
   sought?: Playback | undefined;
   /** The earliest place gone to since the last answer that agreed. */
@@ -245,13 +246,12 @@ export function createFollower(
 
   /** Whether Spotify accepted a playlist, and then nothing came of it. */
   const isMissing = (playback: Playback | null): boolean => {
-    const { playlist, replaced, isPlaying, otherThan } = expected;
+    const { playlist, replaced = [], isPlaying, otherThan } = expected;
     if (!playlist || !isPlaying) return false;
     if (!playback?.isPlaying) return true;
     const { uri, track } = playlist;
-    if (track && replaced?.track && !isSameTrack(track, playback)) {
-      return isSameTrack(replaced.track, playback);
-    }
+    const isReplaced = replaced.some((other) => isSameTrack(other, playback));
+    if (track && isReplaced && !isSameTrack(track, playback)) return true;
     if (!otherThan || hasChanged(playback, otherThan)) return false;
     // The same track can have started over without showing it.
     const isOther = track !== undefined && !isSameTrack(track, otherThan);
@@ -529,11 +529,12 @@ export function createFollower(
         };
       } else if (command.type === "playlist") {
         const { device } = command;
+        const { replaced = [], playlist: last } = expected;
         const steps = expected.skips ?? (expected.playlist ? 1 : 0);
         expected = {
           isPlaying: true,
           playlist: command,
-          replaced: expected.playlist,
+          replaced: last?.track ? [...replaced, last.track] : replaced,
           device: device?.id ?? undefined,
           otherThan: beforeSkip(),
           earliest: expected.earliest,

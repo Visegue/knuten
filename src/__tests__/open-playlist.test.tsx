@@ -401,6 +401,44 @@ describe("a track", () => {
     expect(row("Sol i maj")).not.toBeSelected();
   });
 
+  it.each([
+    ["the same one", ["Sol i maj", "Sol i maj"]],
+    ["another one", ["Snö i april", "Sol i maj"]],
+  ])("is explained after a press on %s too", async (_, pressed) => {
+    answers.player = playingFrom(playing);
+    answers.items = three;
+    await renderApp();
+    await choose("Fredagsmys");
+    for (const name of pressed) {
+      // oxlint-disable-next-line no-await-in-loop
+      await choose(name);
+    }
+    await wait(300);
+    await wait(700);
+    await wait(1500);
+    // Slow speakers get some more time.
+    expect(row("Sol i maj")).toBeSelected();
+    await wait(4000);
+    expect(screen.getByText(/^Sol i maj gick inte att starta/)).toBeTruthy();
+    expect(row("Regn på taket")).toBeSelected();
+  });
+
+  it("is explained when the first of three goes on", async () => {
+    answers.player = playingFrom(playing);
+    answers.items = three;
+    await renderApp();
+    await choose("Fredagsmys");
+    const release = holdBack("/playlists");
+    await choose("Sol i maj");
+    await choose("Regn på taket");
+    await choose("Snö i april");
+    await release();
+    await release();
+    answers.player = playingFrom(nextTrack);
+    await settle();
+    expect(screen.getByText(/^Snö i april gick inte att starta/)).toBeTruthy();
+  });
+
   it("is explained when the one chosen before it goes on", async () => {
     answers.player = playingFrom(playing);
     answers.items = three;
