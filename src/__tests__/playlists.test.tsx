@@ -48,8 +48,9 @@ const start = (changes: object = {}) =>
 /** The row of a playlist or a device, whatever is said about it. */
 const row = (name: string) =>
   screen.getByRole("button", { name: new RegExp(`^${name}\\.`) });
+/** Starts a playlist, or chooses a device. */
 const choose = async (name: string) => {
-  await fireEvent.press(row(name));
+  await fireEvent.press(screen.queryByLabelText(`Spela ${name}`) ?? row(name));
   await flush();
 };
 /** What has been started, and where. */

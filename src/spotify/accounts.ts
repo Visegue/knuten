@@ -16,7 +16,7 @@ import {
   type Command,
   type PlaylistCommand,
 } from "./playback";
-import { isListed, requestPlaylists } from "./playlists";
+import { isListed, requestPlaylists, requestTracks } from "./playlists";
 import {
   SpotifyError,
   logIn,
@@ -317,6 +317,10 @@ export function createActions(show: Dispatch<SetStateAction<Connection>>) {
       fetchPlaylists: (page: number, signal: AbortSignal) =>
         askSpotify((accessToken) =>
           requestPlaylists(accessToken, page, signal),
+        ),
+      fetchTracks: (uri: string, page: number, signal: AbortSignal) =>
+        askSpotify((accessToken) =>
+          requestTracks(accessToken, uri, page, signal),
         ),
       fetchDevices: (signal: AbortSignal) =>
         askSpotify((accessToken) => requestDevices(accessToken, signal)),

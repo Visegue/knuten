@@ -1,6 +1,7 @@
 import { chooseArtwork } from "./artwork";
 import { parseDevice, type PlaybackDevice } from "./devices";
 import { asFields, asList, asText } from "./fields";
+import type { Track } from "./playlists";
 import {
   SpotifyError,
   errorFrom,
@@ -52,6 +53,8 @@ export type Command =
       type: "playlist";
       uri: string;
       name: string;
+      /** The one to start from. Otherwise Spotify chooses. */
+      track?: Track;
       /** Where it was seen among the account's playlists, counted from 0. */
       position: number;
       device?: PlaybackDevice;
@@ -63,10 +66,30 @@ export type PlaylistCommand = Extract<Command, { type: "playlist" }>;
 export const SPOTIFY_HOME = "https://open.spotify.com/";
 
 /** Where to find something in Spotify, or the start page if it has no address. */
-function linkOf(content: Record<string, unknown>): string {
+export function linkOf(content: Record<string, unknown>): string {
   const link = asText(asFields(content.external_urls).spotify);
   return link?.startsWith(SPOTIFY_HOME) ? link : SPOTIFY_HOME;
 }
+
+/** The artists of a track, or the name of the podcast or the book. */
+export function subtitleOf(item: Record<string, unknown>): string | null {
+  const artists = asList(item.artists).flatMap(
+    ({ name }) => asText(name) ?? [],
+  );
+  return (
+    artists.join(", ") || asText(asFields(item.show ?? item.audiobook).name)
+  );
+}
+
+/**
+ * Whether this is the track that plays. Local files share a link, and Spotify
+ * can replace a track with another copy of it, which has a link of its own.
+ */
+export const isSameTrack = (
+  track: Pick<Playback, "title" | "subtitle">,
+  playback: Playback,
+): boolean =>
+  track.title === playback.title && track.subtitle === playback.subtitle;
 
 /** Reads Spotify's answer, or returns null when nothing is playing. */
 export function parsePlayback(
@@ -82,9 +105,6 @@ export function parsePlayback(
   // A track has artists and an album, an episode a show, a chapter a book.
   const album = asFields(item.album);
   const show = asFields(item.show ?? item.audiobook);
-  const artists = asList(item.artists).flatMap(
-    ({ name }) => asText(name) ?? [],
-  );
   const context = asFields(answer.context);
   const { duration_ms: duration } = item;
   const { progress_ms: progress } = answer;
@@ -95,7 +115,7 @@ export function parsePlayback(
   return {
     kind: title ? "described" : kind,
     title: title ?? "",
-    subtitle: artists.join(", ") || asText(show.name),
+    subtitle: subtitleOf(item),
     artwork: chooseArtwork(item.images, album.images, show.images),
     link: linkOf(item),
     contextLink: linkOf(context),
@@ -211,11 +231,15 @@ export async function requestCommand(
       return send("PUT", `me/player/play?${query}`);
     }
     case "playlist": {
-      const { uri, device } = command;
+      const { uri, track, device } = command;
       const query = device?.id
         ? `?${new URLSearchParams({ device_id: device.id })}`
         : "";
-      return send("PUT", `me/player/play${query}`, { context_uri: uri });
+      return send("PUT", `me/player/play${query}`, {
+        context_uri: uri,
+        // By place, since a list can hold the same track twice.
+        ...(track && { offset: { position: track.position } }),
+      });
     }
     case "volume": {
       const { percent, device } = command;

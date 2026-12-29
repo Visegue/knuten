@@ -1,11 +1,20 @@
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 
 import type { PlayerView } from "@/spotify/follow-playback";
+import type { ListedPlaylist } from "@/spotify/playlists";
 import { colors, fonts, spacing, touchTarget } from "@/theme/theme";
 import { useLayout } from "@/theme/use-layout";
 import { AdjusterScrollView } from "./adjuster";
 import { DeviceList } from "./device-list";
+import { OpenPlaylist } from "./open-playlist";
 import { LARGEST_TEXT, type Press } from "./player-parts";
 import { PlaylistList } from "./playlist-list";
 import { Volume } from "./volume";
@@ -42,6 +51,14 @@ function Tabs({ tab, open }: { tab: Tab; open: (tab: Tab) => void }) {
   );
 }
 
+/** Where somebody is among the playlists. Pages count from zero. */
+type Place = {
+  page: number;
+  /** The playlist whose tracks are shown, if one is. */
+  opened: { playlist: ListedPlaylist; page: number } | null;
+};
+const firstPlace: Place = { page: 0, opened: null };
+
 /** The music beside one of the lists, or above it on a phone. */
 export function LargePlayer({
   accountId,
@@ -70,6 +87,30 @@ export function LargePlayer({
 }) {
   const { isTablet } = useLayout();
   const { state } = view;
+  // Here and not in the list, which is replaced while a device is chosen.
+  const [{ owner, place }, setPlaces] = useState({
+    owner: accountId,
+    place: firstPlace,
+  });
+  // Nothing may be left from another account, not even when it is shown again.
+  if (owner !== accountId) {
+    setPlaces({ owner: accountId, place: firstPlace });
+  }
+  const { page, opened } = owner === accountId ? place : firstPlace;
+  const go = (change: Partial<Place>) =>
+    setPlaces({ owner: accountId, place: { page, opened, ...change } });
+
+  const phoneScroll = useRef<ScrollViewInstance>(null);
+  const listTop = useRef(0);
+  const openedUri = opened?.playlist.uri;
+  const lastUri = useRef(openedUri);
+  useEffect(() => {
+    if (lastUri.current === openedUri) return;
+    lastUri.current = openedUri;
+    // The new list would otherwise be shown from somewhere in the middle.
+    phoneScroll.current?.scrollTo({ y: listTop.current, animated: false });
+  }, [openedUri]);
+
   const device = state.status === "playback" ? state.playback.device : null;
   const music = (
     <>
@@ -86,10 +127,20 @@ export function LargePlayer({
   const list =
     tab === "devices" ? (
       <DeviceList view={view} press={press} dismiss={dismiss} />
+    ) : opened ? (
+      <OpenPlaylist
+        playlist={opened.playlist}
+        page={opened.page}
+        openPage={(next) => go({ opened: { ...opened, page: next } })}
+        close={() => go({ opened: null })}
+        view={view}
+        press={press}
+      />
     ) : (
       <PlaylistList
-        // Another account starts from the first page.
-        key={accountId}
+        page={page}
+        openPage={(next) => go({ page: next })}
+        open={(playlist) => go({ opened: { playlist, page: 0 } })}
         view={view}
         press={press}
       />
@@ -99,9 +150,18 @@ export function LargePlayer({
     return (
       <>
         {sizeButtons}
-        <AdjusterScrollView contentContainerStyle={styles.stacked}>
+        <AdjusterScrollView
+          ref={phoneScroll}
+          contentContainerStyle={styles.stacked}
+        >
           {music}
-          {tabButtons}
+          <View
+            onLayout={({ nativeEvent }) => {
+              listTop.current = nativeEvent.layout.y;
+            }}
+          >
+            {tabButtons}
+          </View>
           {list}
         </AdjusterScrollView>
       </>
@@ -123,7 +183,7 @@ export function LargePlayer({
         </View>
         <ScrollView
           // Another list starts from the top.
-          key={tab}
+          key={tab === "playlists" ? `${tab} ${openedUri}` : tab}
           contentContainerStyle={styles.stacked}
         >
           {list}

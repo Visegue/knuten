@@ -1,7 +1,7 @@
 import { chooseArtwork } from "./artwork";
 import { asFields, asList, asText } from "./fields";
 import { getPersonal, SpotifyError } from "./spotify-login";
-import { SPOTIFY_HOME } from "./playback";
+import { linkOf, subtitleOf } from "./playback";
 
 /** Kept only while it is shown. */
 export type Playlist = {
@@ -12,6 +12,9 @@ export type Playlist = {
   artwork: string | null;
   link: string;
 };
+
+/** With its place among the account's playlists, counted from 0. */
+export type ListedPlaylist = Playlist & { position: number };
 
 export type PlaylistPage = {
   playlists: Playlist[];
@@ -29,13 +32,12 @@ export function parsePlaylists(body: unknown): PlaylistPage {
     const uri = asText(item.uri);
     // Spotify can leave gaps for playlists that are not available.
     if (!uri?.startsWith("spotify:")) return [];
-    const link = asText(asFields(item.external_urls).spotify);
     return {
       uri,
       name: asText(item.name) ?? "Spellista utan namn",
       owner: asText(asFields(item.owner).display_name),
       artwork: chooseArtwork(item.images),
-      link: link?.startsWith(SPOTIFY_HOME) ? link : SPOTIFY_HOME,
+      link: linkOf(item),
     };
   });
   return {
@@ -55,6 +57,87 @@ export async function requestPlaylists(
   return parsePlaylists(
     await getPersonal(`me/playlists?${query}`, accessToken, signal),
   );
+}
+
+/** A track or an episode in a playlist. Kept only while it is shown. */
+export type Track = {
+  /** Its place in the whole list, counted from 0. */
+  position: number;
+  title: string;
+  /** The artists, or the name of the podcast. */
+  subtitle: string | null;
+  link: string;
+  /** In milliseconds. */
+  duration: number | null;
+  isPlayable: boolean;
+};
+
+export type TrackPage = {
+  /** Only those that Spotify describes. */
+  tracks: Track[];
+  /** Whether Spotify sent nothing at all, not even gaps. */
+  isEmpty: boolean;
+  hasMore: boolean;
+  /** How many there are in all, if Spotify says so. */
+  total: number | null;
+};
+
+/** `page` is the one that was asked for, counted from 0. */
+export function parseTracks(body: unknown, page: number): TrackPage {
+  const { items, next, total } = asFields(body);
+  const entries = asList(items);
+  const tracks = entries.flatMap((entry, index) => {
+    // Spotify has renamed it, and can still use the older name.
+    const item = asFields(entry.item ?? entry.track);
+    const title = asText(item.name);
+    // Spotify leaves gaps for what is no longer available.
+    if (!title) return [];
+    const { duration_ms: duration } = item;
+    const isRestricted = asText(asFields(item.restrictions).reason) !== null;
+    return {
+      position: page * PAGE_SIZE + index,
+      title,
+      subtitle: subtitleOf(item),
+      link: linkOf(item),
+      duration: typeof duration === "number" ? duration : null,
+      isPlayable: item.is_playable !== false && !isRestricted,
+    };
+  });
+  return {
+    tracks,
+    isEmpty: entries.length === 0,
+    hasMore: asText(next) !== null,
+    total: typeof total === "number" ? total : null,
+  };
+}
+
+/** Reads one page of what a playlist holds. */
+export async function requestTracks(
+  accessToken: string,
+  uri: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<TrackPage> {
+  const id = encodeURIComponent(uri.split(":").at(-1) ?? "");
+  const query = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String(page * PAGE_SIZE),
+    additional_types: "track,episode",
+    // Spotify only tells what can be played when it is asked about a market.
+    market: "from_token",
+  });
+  try {
+    return parseTracks(
+      await getPersonal(`playlists/${id}/items?${query}`, accessToken, signal),
+      page,
+    );
+  } catch (caught) {
+    if (!(caught instanceof SpotifyError)) throw caught;
+    const { problem, facts } = caught;
+    // Spotify keeps some lists to itself, such as the ones it makes.
+    if (problem !== "not-listed" && facts.status !== 404) throw caught;
+    throw new SpotifyError("unreadable", { status: facts.status });
+  }
 }
 
 /** The most that Spotify gives at a time. None of these are shown. */

@@ -101,6 +101,32 @@ const playlists = {
   total: 41,
 };
 
+const track = (id, name, seconds, changes) => ({
+  is_local: false,
+  item: {
+    name,
+    duration_ms: seconds * 1000,
+    artists: [{ name: "Molnen" }, { name: "Åskan" }],
+    external_urls: { spotify: `https://open.spotify.com/track/${id}` },
+    ...changes,
+  },
+});
+const tracks = {
+  items: [
+    track("rain", "Regn på taket", 200),
+    track("sun", "Sol i maj", 185),
+    track("gone", "Dimman lättar", 241, { is_playable: false }),
+    track(
+      "long",
+      "Den långa visan om regnet som faller över taken i en liten stad vid havet en söndag i november",
+      3725,
+    ),
+  ],
+  next: "https://api.spotify.com/v1/playlists/friday/items?offset=20",
+  total: 64,
+};
+const trackList = "api.spotify.com/v1/playlists/friday/items";
+
 const playing = {
   device: kitchen,
   is_playing: true,
@@ -127,6 +153,7 @@ const usualAnswers = {
   [player]: { json: playing },
   [`${player}/devices`]: { json: { devices } },
   "api.spotify.com/v1/me/playlists": { json: playlists },
+  [trackList]: { json: tracks },
   "i.scdn.co/image/rain": { contentType: "image/svg+xml", body: artwork },
 };
 
@@ -177,7 +204,7 @@ const errorLog = JSON.stringify([
  * `shows` is a text that is visible once the scene is ready. `spotify` is the
  * saved connection, and `errorLog` the saved errors. An answer of null means that Spotify cannot be reached.
  * `press` is a text to press first, and `pressLabel` the name of an icon. `isWholePage` is false for scenes that show
- * how much of the screen something takes up.
+ * how much of the screen something takes up. `scrollTo` is a text further down.
  */
 const scenes = [
   { name: "start", path: "/", shows: "Maja" },
@@ -380,6 +407,33 @@ const scenes = [
     shows: "Fredagsmys",
   },
   {
+    name: "player-tracks",
+    spotify: large,
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Går inte att spela",
+  },
+  {
+    name: "player-tracks-end",
+    spotify: large,
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Sida 1 av 4",
+    scrollTo: "Se allt i Spotify",
+  },
+  {
+    name: "player-tracks-none",
+    spotify: large,
+    answers: { [trackList]: { json: { items: [], total: 0 } } },
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Spellistan är tom",
+  },
+  {
+    name: "player-tracks-unreadable",
+    spotify: large,
+    answers: { [trackList]: { status: 404, json: {} } },
+    pressLabel: "Fredagsmys. Ada",
+    shows: "Spotify låter inte Knuten visa låtarna",
+  },
+  {
     name: "player-accounts",
     spotify: JSON.stringify(several),
     shows: "Bo behöver logga in igen",
@@ -423,7 +477,7 @@ const scenes = [
   {
     name: "player-playlist-gone",
     spotify: large,
-    pressLabel: "Fredagsmys. Ada",
+    pressLabel: "Spela Fredagsmys",
     answersAfterPress: {
       "api.spotify.com/v1/me/playlists": {
         json: { items: playlists.items.slice(1), next: null, total: 2 },
@@ -466,7 +520,7 @@ const scenes = [
         json: { devices: devices.map((d) => ({ ...d, is_active: false })) },
       },
     },
-    pressLabel: "Fredagsmys. Ada",
+    pressLabel: "Spela Fredagsmys",
     shows: "Välj var Fredagsmys ska spelas",
   },
   {
@@ -614,6 +668,8 @@ async function photograph(browser, origin, scene, size) {
     if (scene.pressLabel)
       await page.getByLabel(scene.pressLabel, { exact: true }).click();
     await page.getByText(scene.shows).first().waitFor({ timeout: 15_000 });
+    if (scene.scrollTo)
+      await page.getByText(scene.scrollTo).scrollIntoViewIfNeeded();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("networkidle");
     if (scene.isWholePage !== false) {

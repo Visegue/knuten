@@ -20,7 +20,7 @@ import {
 } from "./accounts";
 import type { PlaybackDevice, PreferredDevice } from "./devices";
 import type { Command, Playback, PlaylistCommand } from "./playback";
-import type { PlaylistPage } from "./playlists";
+import type { PlaylistPage, TrackPage } from "./playlists";
 import type { SpotifyAccount } from "./spotify-login";
 
 export type { Connected, PlayerSize };
@@ -74,6 +74,12 @@ type SpotifyState = {
   fetchPlayback: (signal: AbortSignal) => Promise<Playback | null>;
   /** These throw a SpotifyError in the same way. Pages count from zero. */
   fetchPlaylists: (page: number, signal: AbortSignal) => Promise<PlaylistPage>;
+  /** What a playlist holds. */
+  fetchTracks: (
+    uri: string,
+    page: number,
+    signal: AbortSignal,
+  ) => Promise<TrackPage>;
   fetchDevices: (signal: AbortSignal) => Promise<PlaybackDevice[]>;
   /** Throws a SpotifyError if the account no longer has the playlist. */
   checkPlaylist: (command: PlaylistCommand) => Promise<void>;

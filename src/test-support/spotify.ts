@@ -54,6 +54,20 @@ export const playlist = (id: string, name: string) => ({
   external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
 });
 
+/** An invented item of a playlist, shaped like the ones in the documentation. */
+export const track = (id: string, name: string, changes: object = {}) => ({
+  is_local: false,
+  item: {
+    type: "track",
+    uri: `spotify:track:${id}`,
+    name,
+    duration_ms: 185_000,
+    artists: [{ name: "Molnen" }, { name: "Åskan" }],
+    external_urls: { spotify: `https://open.spotify.com/track/${id}` },
+    ...changes,
+  },
+});
+
 /** An invented track, shaped like the ones in Spotify's documentation. */
 export const playing = {
   device: kitchen,
@@ -86,6 +100,7 @@ type Name =
   | "player"
   | "devices"
   | "playlists"
+  | "items"
   | "move"
   | "volume"
   | "play"
@@ -102,6 +117,13 @@ const usualAnswers = (): Record<Name, Answer> => ({
   playlists: {
     body: {
       items: [playlist("fredag", "Fredagsmys"), playlist("regn", "Regnigt")],
+      next: null,
+      total: 2,
+    },
+  },
+  items: {
+    body: {
+      items: [track("regn", "Regn på taket"), track("sol", "Sol i maj")],
       next: null,
       total: 2,
     },

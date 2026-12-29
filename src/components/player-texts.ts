@@ -1,6 +1,7 @@
 import { formatMoment } from "@/domain/format";
 import type { Refusal } from "@/spotify/follow-playback";
 import type { PlaybackDevice } from "@/spotify/devices";
+import type { PlaylistCommand } from "@/spotify/playback";
 import type { SpotifyProblem } from "@/spotify/spotify-login";
 import type { IconName } from "./text-button";
 
@@ -19,6 +20,10 @@ export const isHandheld = (kind: string | null) =>
 /** Whether somebody can open Spotify on it. A speaker only has to be on. */
 const runsSpotify = (kind: string | null) =>
   isHandheld(kind) || kind === "computer";
+
+/** What a command to start a playlist starts. */
+export const startedName = ({ name, track }: PlaylistCommand) =>
+  track?.title ?? name;
 
 /** Why a command did nothing, or why the music cannot be controlled. */
 export function describeRefusal(
@@ -55,7 +60,7 @@ export function describeRefusal(
       return "Spotify har problem just nu. Försök igen.";
     default:
       return command?.type === "playlist"
-        ? `${command.name} gick inte att starta. Prova en annan spellista eller enhet.`
+        ? `${startedName(command)} gick inte att starta. Prova en annan ${command.track ? "låt" : "spellista"} eller enhet.`
         : "Spotify utförde inte kommandot. Försök igen.";
   }
 }
@@ -82,6 +87,8 @@ export function describeProblem(
         : "Spotify tar inte emot fler anrop just nu.";
     case "server-error":
       return "Spotify har problem just nu.";
+    case "unreadable":
+      return "Spotify låter inte Knuten visa låtarna i den här listan.";
     default:
       return fallback;
   }
