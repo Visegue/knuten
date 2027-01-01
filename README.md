@@ -56,7 +56,7 @@ https://raw.githubusercontent.com/Visegue/knuten/main/docs/test-calendars/person
 https://raw.githubusercontent.com/Visegue/knuten/main/docs/test-calendars/person-3.ics
 ```
 
-Den första har engångshändelser till och med juni 2027. De andra två har händelser som upprepas varje eller varannan vecka utan slutdatum. Simskolan är samma händelse i båda och visas som en gemensam händelse. Använd aldrig en riktig kalender som underlag, eftersom filerna är publika.
+Den första har engångshändelser till och med den 4 juli 2027. De andra två har händelser som upprepas varje eller varannan vecka utan slutdatum. Simskolan är samma händelse i båda och visas som en gemensam händelse. Använd aldrig en riktig kalender som underlag, eftersom filerna är publika.
 
 ## Kommandon
 
@@ -75,7 +75,7 @@ Skärmbilderna använder påhittade data och hamnar i `screenshots/`. Skriv till
 
 Knuten har ingen egen server. Externa kalendrar äger sin data och varje enhet hämtar den själv.
 
-Repot är publikt. Lägg aldrig in riktiga namn, kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen.
+Repot är publikt. Lägg aldrig in riktiga namn, privata kalenderadresser eller nycklar, inte heller i variabler som börjar med `EXPO_PUBLIC_`, eftersom de byggs in i appen. Hemligheter ska anges i appen.
 
 Familjens inställningar och kalenderadresser sparas i enhetens nyckelring och följer inte med i säkerhetskopior. För offlineläget sparas titel, tid och plats för de närmaste fyra veckorna i appens egen mapp. Filerna krypteras inte av Knuten och kan ingå i enhetens säkerhetskopia. Knuten sparar aldrig historik, beskrivningar eller deltagare. Google förbjuder dessutom iOS att mellanlagra det hämtade svaret, men andra kalendertjänster kan tillåta det. Händelsernas id sparas i omvandlad form. Allt om en kalender raderas från Knuten när du tar bort den.
 

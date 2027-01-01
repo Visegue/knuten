@@ -16,7 +16,7 @@ There is no Knuten server. External services own the data and each device fetche
 
 ## Rules
 
-- This repository is public. Never add secrets, real family names, calendar addresses or personal email addresses, including in tests, screenshots and issues.
+- This repository is public. Never add secrets, real family names, private calendar links or personal email addresses, including in tests, screenshots and issues.
 - Store secrets on the device with `expo-secure-store`. Never put them in `EXPO_PUBLIC_*` variables, which are bundled into the app.
 - Calendar links are secrets. Never show a saved link or include one in logs or errors. Throw `CalendarLinkError`, which carries no link.
 - App IDs, Spotify logins and the access code are secrets too. Throw `SpotifyError`, which carries none of them. Never log answers from Spotify or give them to AI tools, since its terms forbid it.
