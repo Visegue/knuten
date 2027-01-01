@@ -6,4 +6,4 @@ Beskriv nyttan och lösningen. Länka till ett issue om det finns.
 
 - [ ] `pnpm check` passerar
 - [ ] Flödet är testat i surfplatteformat och telefonformat (skärmbild vid ändrad vy)
-- [ ] Inga hemligheter, riktiga namn eller kalenderadresser ingår
+- [ ] Inga hemligheter, riktiga namn eller privata kalenderadresser ingår
