@@ -21,6 +21,7 @@ updates:
       - dependency-name: "react-native"
       - dependency-name: "react-native-*"
       - dependency-name: "@react-native/*"
+      - dependency-name: "@react-native-community/slider"
       - dependency-name: "@types/react"
       - dependency-name: "typescript"
   - package-ecosystem: github-actions
