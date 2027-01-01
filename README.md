@@ -46,6 +46,18 @@ Varje familj behöver ett eget app-id från Spotify. Den som skapar det behöver
 
 Samma guide finns i appen. Kopplingen fungerar bara på iPad och iPhone. Inloggningen måste göras om var sjätte månad. Spotify tillåter inte att barn kommer åt Spotify-delen. När det första kontot är kopplat frågar Knuten därför om barn använder enheten, och då kan ni välja en kod som låser spelaren.
 
+## Testkalendrar
+
+I `docs/test-calendars/` finns tre kalendrar med påhittade händelser för utveckling. Lägg till dem i Knuten med de här adresserna:
+
+```text
+https://raw.githubusercontent.com/Visegue/knuten/main/docs/test-calendars/person-1.ics
+https://raw.githubusercontent.com/Visegue/knuten/main/docs/test-calendars/person-2.ics
+https://raw.githubusercontent.com/Visegue/knuten/main/docs/test-calendars/person-3.ics
+```
+
+Den första har engångshändelser till och med juni 2027. De andra två har händelser som upprepas varje eller varannan vecka utan slutdatum. Simskolan är samma händelse i båda och visas som en gemensam händelse. Använd aldrig en riktig kalender som underlag, eftersom filerna är publika.
+
 ## Kommandon
 
 | Kommando           | Gör                                                |
